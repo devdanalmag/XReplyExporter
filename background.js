@@ -114,7 +114,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
 
     case 'openReader': {
-      openReaderTab(msg.session || null).then(() => sendResponse({ ok: true }));
+      openReaderTab(msg.session || null, msg.mode || 'thread').then(() => sendResponse({ ok: true }));
+      return true;
+    }
+
+    case 'openBookStudio': {
+      openBookStudioTab(msg.book || null).then(() => sendResponse({ ok: true }));
+      return true;
+    }
+
+    case 'extractArticleFromUrl': {
+      extractArticleFromUrl(msg.url)
+        .then((article) => sendResponse({ ok: true, article }))
+        .catch((err) => sendResponse({ ok: false, error: err.message || 'Article extraction failed' }));
       return true;
     }
 
@@ -285,54 +297,118 @@ function stopExport() {
 }
 
 // --- Open Full-Page Organized Reader ---
-async function openReaderTab(customSession) {
-  if (customSession) {
-    await chrome.storage.local.set({ activeReaderSession: customSession });
+  async function openReaderTab(customSession, mode = 'thread') {
+    if (customSession) {
+      await chrome.storage.local.set({ activeReaderSession: customSession });
+    }
+    const readerUrl = chrome.runtime.getURL(`reader.html${mode === 'book' ? '?mode=book' : ''}`);
+    await chrome.tabs.create({ url: readerUrl, active: true });
   }
-  const readerUrl = chrome.runtime.getURL('reader.html');
-  await chrome.tabs.create({ url: readerUrl, active: true });
-}
 
-// --- Reliable Image Fetcher (for offline embedding) ---
-async function fetchImageAsBase64(url) {
-  const resp = await fetch(url, { credentials: 'omit' });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  const blob = await resp.blob();
-  const mimeType = blob.type || 'image/jpeg';
-  const buffer = await blob.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  async function openBookStudioTab(bookData) {
+    if (bookData) {
+      await chrome.storage.local.set({ activeBookSession: bookData });
+    }
+    const readerUrl = chrome.runtime.getURL('reader.html?mode=book');
+    await chrome.tabs.create({ url: readerUrl, active: true });
   }
-  const base64 = btoa(binary);
-  return {
-    ok: true,
-    mimeType,
-    dataUrl: `data:${mimeType};base64,${base64}`,
-    size: bytes.length
-  };
-}
 
-// --- Broadcast to popup ---
-function broadcastToPopup(message) {
-  chrome.runtime.sendMessage(message).catch(() => { });
-}
+  // --- Universal Article Extractor Orchestrator ---
+  async function extractArticleFromUrl(targetUrl) {
+    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    let tabId;
 
-// --- Helpers ---
-function isSameTweet(url1, url2) {
-  const id1 = extractTweetId(url1);
-  const id2 = extractTweetId(url2);
-  return Boolean(id1 && id2 && id1 === id2);
-}
+    if (activeTab && activeTab.url && urlsMatchLoose(activeTab.url, targetUrl)) {
+      tabId = activeTab.id;
+    } else {
+      const tab = await chrome.tabs.create({ url: targetUrl, active: true });
+      tabId = tab.id;
+      await waitForTabLoad(tabId);
+      await new Promise((r) => setTimeout(r, 1500));
+    }
 
-function isTweetDomain(url) {
-  return /^https?:\/\/(x\.com|twitter\.com|mobile\.x\.com|mobile\.twitter\.com)/.test(url);
-}
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['article-extractor.js']
+    });
 
-function extractTweetId(url) {
-  if (!url) return null;
-  const match = url.match(/status\/(\d+)/);
-  return match ? match[1] : null;
-}
+    await new Promise((r) => setTimeout(r, 250));
+
+    const res = await chrome.tabs.sendMessage(tabId, { action: 'extractArticle' });
+    if (!res || !res.ok) {
+      throw new Error(res?.error || 'Could not extract article from page.');
+    }
+    return res.article;
+  }
+
+  function waitForTabLoad(targetTabId) {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve();
+      }, 18000);
+
+      const listener = (tabId, info) => {
+        if (tabId === targetTabId && info.status === 'complete') {
+          clearTimeout(timeout);
+          chrome.tabs.onUpdated.removeListener(listener);
+          resolve();
+        }
+      };
+      chrome.tabs.onUpdated.addListener(listener);
+    });
+  }
+
+  function urlsMatchLoose(u1, u2) {
+    try {
+      const a = new URL(u1);
+      const b = new URL(u2);
+      return a.origin === b.origin && a.pathname === b.pathname;
+    } catch {
+      return u1 === u2;
+    }
+  }
+
+  // --- Reliable Image Fetcher (for offline embedding) ---
+  async function fetchImageAsBase64(url) {
+    const resp = await fetch(url, { credentials: 'omit' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const blob = await resp.blob();
+    const mimeType = blob.type || 'image/jpeg';
+    const buffer = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    const base64 = btoa(binary);
+    return {
+      ok: true,
+      mimeType,
+      dataUrl: `data:${mimeType};base64,${base64}`,
+      size: bytes.length
+    };
+  }
+
+  // --- Broadcast to popup ---
+  function broadcastToPopup(message) {
+    chrome.runtime.sendMessage(message).catch(() => { });
+  }
+
+  // --- Helpers ---
+  function isSameTweet(url1, url2) {
+    const id1 = extractTweetId(url1);
+    const id2 = extractTweetId(url2);
+    return Boolean(id1 && id2 && id1 === id2);
+  }
+
+  function isTweetDomain(url) {
+    return /^https?:\/\/(x\.com|twitter\.com|mobile\.x\.com|mobile\.twitter\.com)/.test(url);
+  }
+
+  function extractTweetId(url) {
+    if (!url) return null;
+    const match = url.match(/status\/(\d+)/);
+    return match ? match[1] : null;
+  }

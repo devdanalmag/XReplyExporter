@@ -17,17 +17,30 @@
             <h1 class="header-title">TwReplyExport</h1>
             <span class="pro-badge">PRO</span>
           </div>
-          <span class="header-subtitle">Intelligent X Thread, Image &amp; Reply Saver</span>
+          <span class="header-subtitle">X Thread Saver &amp; Article-to-Book Studio</span>
         </div>
       </div>
-      <button id="openLastReaderBtn" class="icon-pill-btn" title="Open last captured thread in Reader" style="display:none;">
-        Reader ↗
-      </button>
+      <div style="display:flex;gap:5px;">
+        <button id="openBookStudioShortcut" class="icon-pill-btn" title="Open last compiled Book" style="display:none;">
+          📖 Book
+        </button>
+        <button id="openLastReaderBtn" class="icon-pill-btn" title="Open last captured X thread" style="display:none;">
+          Thread ↗
+        </button>
+      </div>
     </header>
 
-    <!-- Input Section -->
-    <section class="section">
-      <label class="input-label" for="tweetUrl">Thread / Post URL</label>
+    <!-- Primary Workspace Switcher -->
+    <section class="section compact">
+      <div class="top-tabs">
+        <button class="top-tab-btn active" data-workspace="book">📖 Article → Book</button>
+        <button class="top-tab-btn" data-workspace="thread">🧵 X Thread &amp; Replies</button>
+      </div>
+    </section>
+
+    <!-- URL Input (shared across both modes) -->
+    <section class="section compact">
+      <label class="input-label" for="tweetUrl" id="urlInputLabel">Article or X Post URL</label>
       <div class="input-group">
         <div class="input-icon">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -35,7 +48,7 @@
             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
           </svg>
         </div>
-        <input type="text" id="tweetUrl" class="input" placeholder="https://x.com/user/status/123456789">
+        <input type="text" id="tweetUrl" class="input" placeholder="https://... (any article, blog, Substack, or X post)">
         <button id="pasteBtn" class="paste-btn" title="Paste from clipboard">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
@@ -43,52 +56,164 @@
           </svg>
         </button>
       </div>
-      <div id="urlError" class="error-text" style="display:none;">Please enter a valid X/Twitter post URL</div>
+      <div id="urlError" class="error-text" style="display:none;">Please enter a valid URL</div>
     </section>
 
-    <!-- Capture Mode -->
-    <section class="section compact">
-      <label class="input-label">Capture Scope</label>
-      <div class="mode-selector">
-        <button class="mode-btn active" data-mode="full" title="Author thread + all organized community replies">
-          Complete Thread
-        </button>
-        <button class="mode-btn" data-mode="thread" title="Fast capture of author's thread only">
-          Author Only
-        </button>
-        <button class="mode-btn" data-mode="replies" title="Focus on community replies">
-          Replies
-        </button>
-      </div>
-    </section>
+    <!-- ========================================== -->
+    <!-- WORKSPACE A: ARTICLE-TO-BOOK               -->
+    <!-- ========================================== -->
+    <div id="bookWorkspace">
+      <section class="section compact">
+        <label class="input-label">Book Format</label>
+        <div class="format-grid">
+          <button class="book-fmt-btn active" data-format="docx" title="Book-formatted Word document with cover, chapters, images & references">DOCX Book</button>
+          <button class="book-fmt-btn" data-format="epub" title="Standard E-Book for Kindle, Apple Books, Kobo & Calibre">EPUB</button>
+          <button class="book-fmt-btn" data-format="html" title="Offline interactive HTML book with Sepia/Dark themes & Print PDF">HTML Book</button>
+          <button class="book-fmt-btn" data-format="md-zip" title="Multi-chapter Markdown book + local images folder (.zip)">MD Book ZIP</button>
+          <button class="book-fmt-btn" data-format="md" title="Single Markdown book file">MD</button>
+          <button class="book-fmt-btn" data-format="json" title="Structured Book JSON">JSON</button>
+        </div>
 
-    <!-- Format & Options -->
-    <section class="section compact">
-      <label class="input-label">Export Format</label>
-      <div class="format-grid">
-        <button class="format-btn active" data-format="docx" title="Microsoft Word with embedded images">DOCX</button>
-        <button class="format-btn" data-format="md-zip" title="Markdown + local images folder (.zip)">MD + Images</button>
-        <button class="format-btn" data-format="md" title="Clean single Markdown file">MD</button>
-        <button class="format-btn" data-format="html" title="Self-contained offline HTML reader with images">HTML</button>
-        <button class="format-btn" data-format="xlsx" title="Multi-sheet Excel workbook">XLSX</button>
-        <button class="format-btn" data-format="json" title="Structured JSON with intelligence">JSON</button>
-      </div>
+        <div class="checks-row">
+          <label class="check-label" title="Split long article headings into numbered Book Chapters">
+            <input type="checkbox" id="splitSectionsCheck" checked>
+            <span>Auto-Split Chapters</span>
+          </label>
+          <label class="check-label" title="Download & embed all figures directly inside DOCX, EPUB, HTML & ZIP">
+            <input type="checkbox" id="bookEmbedImagesCheck" checked>
+            <span>Embed All Images</span>
+          </label>
+        </div>
+      </section>
 
-      <div class="checks-row">
-        <label class="check-label" title="Download & embed images directly inside DOCX, HTML, or MD bundle">
-          <input type="checkbox" id="embedImages" checked>
-          <span>Embed Images Offline</span>
-        </label>
-        <label class="check-label" title="Automatically hide low-value spam/emoji-only replies">
-          <input type="checkbox" id="filterNoise" checked>
-          <span>Smart Noise Filter</span>
-        </label>
-        <label class="check-label" title="Include likes, reposts, replies, and view counts">
-          <input type="checkbox" id="includeMetrics" checked>
-          <span>Metrics</span>
-        </label>
-      </div>
-    </section>
+      <section class="section compact">
+        <div class="book-action-row">
+          <button id="extractBookBtn" class="btn btn-primary">
+            📖 Extract as Book
+          </button>
+          <button id="addToShelfBtn" class="btn btn-secondary" title="Add this article as a chapter to build a multi-article book">
+            + Add Chapter
+          </button>
+        </div>
+        <div id="bookStatusText" class="export-progress-text" style="display:none;"></div>
+      </section>
+
+      <!-- Multi-Chapter Book Shelf -->
+      <section id="bookShelfSection" class="section compact" style="display:none;">
+        <div class="shelf-card">
+          <div class="shelf-header">
+            <span class="input-label" style="margin-bottom:0;">📚 Multi-Chapter Book Shelf (<span id="shelfCount">0</span>)</span>
+            <button id="clearShelfBtn" class="link-danger-btn">Clear</button>
+          </div>
+          <input type="text" id="shelfBookTitle" class="input ai-input" placeholder="Custom Book Title (optional)" style="margin:6px 0;">
+          <div id="shelfList" class="shelf-list"></div>
+          <button id="compileShelfBtn" class="btn btn-primary" style="margin-top:8px;">
+            📚 Compile &amp; Open Book Studio
+          </button>
+        </div>
+      </section>
+
+      <!-- Single Book Ready Card -->
+      <section id="bookResultSection" class="section compact" style="display:none;">
+        <div class="results-header">
+          <h3 class="results-title" id="bookResultTitle">Book Ready</h3>
+          <span id="bookReadTime" class="total-count"></span>
+        </div>
+        <div id="bookResultStats" class="mini-stats"></div>
+        <div class="results-btn-row">
+          <button id="openBookStudioBtn" class="btn btn-secondary">📖 Open Book Studio</button>
+          <button id="downloadBookBtn" class="btn btn-primary">⬇ Download <span id="bookFmtLabel">DOCX</span></button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- WORKSPACE B: X THREAD & REPLIES            -->
+    <!-- ========================================== -->
+    <div id="threadWorkspace" style="display:none;">
+      <section class="section compact">
+        <label class="input-label">Capture Scope</label>
+        <div class="mode-selector">
+          <button class="mode-btn active" data-mode="full" title="Author thread + all organized community replies">
+            Complete Thread
+          </button>
+          <button class="mode-btn" data-mode="thread" title="Fast capture of author's thread only">
+            Author Only
+          </button>
+          <button class="mode-btn" data-mode="replies" title="Focus on community replies">
+            Replies
+          </button>
+        </div>
+      </section>
+
+      <section class="section compact">
+        <label class="input-label">Export Format</label>
+        <div class="format-grid">
+          <button class="format-btn active" data-format="docx" title="Microsoft Word with embedded images">DOCX</button>
+          <button class="format-btn" data-format="md-zip" title="Markdown + local images folder (.zip)">MD + Images</button>
+          <button class="format-btn" data-format="md" title="Clean single Markdown file">MD</button>
+          <button class="format-btn" data-format="html" title="Self-contained offline HTML reader with images">HTML</button>
+          <button class="format-btn" data-format="xlsx" title="Multi-sheet Excel workbook">XLSX</button>
+          <button class="format-btn" data-format="json" title="Structured JSON with intelligence">JSON</button>
+        </div>
+
+        <div class="checks-row">
+          <label class="check-label" title="Download & embed images directly inside DOCX, HTML, or MD bundle">
+            <input type="checkbox" id="embedImages" checked>
+            <span>Embed Images Offline</span>
+          </label>
+          <label class="check-label" title="Automatically hide low-value spam/emoji-only replies">
+            <input type="checkbox" id="filterNoise" checked>
+            <span>Smart Noise Filter</span>
+          </label>
+          <label class="check-label" title="Include likes, reposts, replies, and view counts">
+            <input type="checkbox" id="includeMetrics" checked>
+            <span>Metrics</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="section compact">
+        <button id="startBtn" class="btn btn-primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
+          Capture &amp; Organize Thread
+        </button>
+      </section>
+
+      <!-- Progress Section -->
+      <section id="progressSection" class="section progress-section" style="display:none;">
+        <div class="progress-header">
+          <span id="statusText" class="status-text">Initializing...</span>
+          <span id="replyCount" class="reply-count">0 posts</span>
+        </div>
+        <div class="progress-bar-container">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+        <div class="progress-actions">
+          <button id="stopBtn" class="btn btn-danger btn-sm">Stop</button>
+          <button id="quickReaderBtn" class="btn btn-secondary btn-sm" style="display:none;">Open Reader ↗</button>
+          <button id="downloadBtn" class="btn btn-success btn-sm" style="display:none;">Download</button>
+        </div>
+      </section>
+
+      <!-- Results Dashboard -->
+      <section id="resultsSection" class="section" style="display:none;">
+        <div class="results-header">
+          <h3 class="results-title" id="resultsTitle">Thread Organized</h3>
+          <span id="totalCount" class="total-count"></span>
+        </div>
+        <div id="resultsStats" class="mini-stats"></div>
+        <div id="resultsPreview" class="results-preview"></div>
+        <div class="results-btn-row-3">
+          <button id="openReaderBtn" class="btn btn-secondary btn-sm-full">📖 Reader</button>
+          <button id="threadToBookBtn" class="btn btn-secondary btn-sm-full">📚 As Book</button>
+          <button id="downloadResultsBtn" class="btn btn-primary btn-sm-full">⬇ <span id="downloadFmtLabel">DOCX</span></button>
+        </div>
+        <div id="exportProgressText" class="export-progress-text" style="display:none;"></div>
+      </section>
+    </div>
 
     <!-- Optional AI Intelligence Drawer -->
     <section class="section compact">
@@ -101,7 +226,7 @@
         </svg>
       </div>
       <div id="aiPanel" class="ai-panel" style="display:none;">
-        <p class="ai-hint">Smart local organization works 100% offline. Add a Gemini API key to also generate AI executive summaries &amp; edited articles.</p>
+        <p class="ai-hint">Local organization &amp; Book compilation work 100% offline. Add a Gemini key to also generate AI prefaces, chapter abstracts &amp; summaries.</p>
         <div class="ai-field">
           <input type="password" id="geminiApiKey" class="input ai-input" placeholder="Gemini API Key (stored locally only)">
         </div>
@@ -118,57 +243,6 @@
       </div>
     </section>
 
-    <!-- Action Button -->
-    <section class="section compact">
-      <button id="startBtn" class="btn btn-primary">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polygon points="5 3 19 12 5 21 5 3"/>
-        </svg>
-        Capture &amp; Organize Thread
-      </button>
-    </section>
-
-    <!-- Progress Section -->
-    <section id="progressSection" class="section progress-section" style="display:none;">
-      <div class="progress-header">
-        <span id="statusText" class="status-text">Initializing...</span>
-        <span id="replyCount" class="reply-count">0 posts</span>
-      </div>
-      <div class="progress-bar-container">
-        <div id="progressBar" class="progress-bar"></div>
-      </div>
-      <div class="progress-actions">
-        <button id="stopBtn" class="btn btn-danger btn-sm">
-          Stop
-        </button>
-        <button id="quickReaderBtn" class="btn btn-secondary btn-sm" style="display:none;">
-          Open Reader ↗
-        </button>
-        <button id="downloadBtn" class="btn btn-success btn-sm" style="display:none;">
-          Download
-        </button>
-      </div>
-    </section>
-
-    <!-- Results Dashboard -->
-    <section id="resultsSection" class="section" style="display:none;">
-      <div class="results-header">
-        <h3 class="results-title" id="resultsTitle">Thread Organized</h3>
-        <span id="totalCount" class="total-count"></span>
-      </div>
-      <div id="resultsStats" class="mini-stats"></div>
-      <div id="resultsPreview" class="results-preview"></div>
-      <div class="results-btn-row">
-        <button id="openReaderBtn" class="btn btn-secondary">
-          📖 Open Organized Reader
-        </button>
-        <button id="downloadResultsBtn" class="btn btn-primary">
-          ⬇ Download <span id="downloadFmtLabel">DOCX</span>
-        </button>
-      </div>
-      <div id="exportProgressText" class="export-progress-text" style="display:none;"></div>
-    </section>
-
     <!-- History Section -->
     <section class="section compact">
       <div class="drawer-header" id="historyToggle">
@@ -182,16 +256,18 @@
 
     <!-- Footer -->
     <footer class="footer">
-      <span>TwReplyExport Pro v2.0</span>
+      <span>TwReplyExport Pro v3.0</span>
       <span>•</span>
-      <span>100% Local Processing</span>
+      <span>Thread &amp; Article-to-Book Studio</span>
     </footer>
   </div>
 
   <script src="lib/xlsx.mini.min.js"></script>
   <script src="zip-docx.js"></script>
   <script src="intelligence.js"></script>
+  <script src="book-engine.js"></script>
   <script src="export.js"></script>
+  <script src="book-export.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

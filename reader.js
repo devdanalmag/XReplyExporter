@@ -1,16 +1,32 @@
 // ============================================
-// TwReplyExport Pro — Organized Reader Studio
-// Full-page interactive thread reader, search,
-// media lightbox, optional Gemini AI synthesis,
-// and one-click export to DOCX/MD/ZIP/HTML/PDF/XLSX.
+// TwReplyExport Pro v3.0 — Reader & Book Studio
+// Unified interactive studio supporting BOTH:
+//   1. Book Studio (?mode=book): Read/edit compiled
+//      Article-to-Book / Multi-Chapter / Thread Books,
+//      flip Sepia/Light/Dark paper, Serif/Sans fonts,
+//      jump to Figures & References, export EPUB/DOCX/HTML/MD
+//   2. Organized X Thread Reader: Full thread, Q&A,
+//      insights, media gallery & 1-click "Convert to Book"
 // ============================================
 
 document.addEventListener('DOMContentLoaded', () => {
+  const brandSub = document.getElementById('brandSub');
   const navList = document.getElementById('navList');
   const mainCanvas = document.getElementById('mainCanvas');
   const searchInput = document.getElementById('searchInput');
+  const noiseChip = document.getElementById('noiseChip');
   const hideNoiseToggle = document.getElementById('hideNoiseToggle');
   const noiseBadge = document.getElementById('noiseBadge');
+  const bookStyleControls = document.getElementById('bookStyleControls');
+  const fontToggleBtn = document.getElementById('fontToggleBtn');
+  const paperSelect = document.getElementById('paperSelect');
+  const convertToBookBtn = document.getElementById('convertToBookBtn');
+  const editBookMetaBtn = document.getElementById('editBookMetaBtn');
+  const epubBtn = document.getElementById('epubBtn');
+  const docxBtn = document.getElementById('docxBtn');
+  const xlsxOpt = document.getElementById('xlsxOpt');
+  const csvOpt = document.getElementById('csvOpt');
+
   const topicsCard = document.getElementById('topicsCard');
   const topicsCloud = document.getElementById('topicsCloud');
   const sentimentCard = document.getElementById('sentimentCard');
@@ -24,6 +40,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const lightboxCaption = document.getElementById('lightboxCaption');
   const lightboxClose = document.getElementById('lightboxClose');
 
+  // Book Metadata Modal
+  const bookMetaModal = document.getElementById('bookMetaModal');
+  const bmTitle = document.getElementById('bmTitle');
+  const bmSubtitle = document.getElementById('bmSubtitle');
+  const bmAuthor = document.getElementById('bmAuthor');
+  const bmPublisher = document.getElementById('bmPublisher');
+  const bmPreface = document.getElementById('bmPreface');
+  const bmCancel = document.getElementById('bmCancel');
+  const bmSave = document.getElementById('bmSave');
+
+  // AI Modal
   const aiEnhanceBtn = document.getElementById('aiEnhanceBtn');
   const aiModal = document.getElementById('aiModal');
   const modalApiKey = document.getElementById('modalApiKey');
@@ -34,27 +61,298 @@ document.addEventListener('DOMContentLoaded', () => {
   const printBtn = document.getElementById('printBtn');
   const moreExportSelect = document.getElementById('moreExportSelect');
 
+  const urlParams = new URLSearchParams(window.location.search);
+  let studioMode = urlParams.get('mode') === 'book' ? 'book' : 'thread';
+
   let organized = null;
+  let bookData = null;
   let activeTab = 'all';
+  let activeBookNav = 'complete'; // 'complete' | 'preface' | 'ch-1'... | 'figures' | 'references'
   let searchQuery = '';
 
-  // --- Load Session from chrome.storage.local ---
-  chrome.storage.local.get(['activeReaderSession', 'aiConfig'], (res) => {
+  // --- Load Session ---
+  chrome.storage.local.get(['activeReaderSession', 'activeBookSession', 'aiConfig'], (res) => {
     if (res.aiConfig) {
       modalApiKey.value = res.aiConfig.apiKey || '';
       if (res.aiConfig.model) modalModel.value = res.aiConfig.model;
     }
 
-    const session = res.activeReaderSession;
-    if (!session || !Array.isArray(session.tweets) || session.tweets.length === 0) {
-      mainCanvas.innerHTML = `
-        <div class="empty-state">
-          <h2>No Thread Loaded Yet</h2>
-          <p style="margin-top:8px;">Click the TwReplyExport Pro extension icon on any X/Twitter thread to capture and organize it here.</p>
-        </div>`;
+    if (studioMode === 'book' && res.activeBookSession?.chapters?.length) {
+      enterBookStudio(res.activeBookSession);
       return;
     }
 
+    if (res.activeReaderSession?.tweets?.length) {
+      enterThreadStudio(res.activeReaderSession);
+      return;
+    }
+
+    if (res.activeBookSession?.chapters?.length) {
+      enterBookStudio(res.activeBookSession);
+      return;
+    }
+
+    mainCanvas.innerHTML = `
+      <div class="empty-state">
+        <h2>Nothing Loaded Yet</h2>
+        <p style="margin-top:8px;">Open any article or X/Twitter thread and click <strong>TwReplyExport Pro</strong> to capture it into the Reader or Book Studio.</p>
+      </div>`;
+  });
+
+  // ============================================
+  // MODE A: BOOK STUDIO
+  // ============================================
+  function enterBookStudio(book) {
+    studioMode = 'book';
+    bookData = book;
+    brandSub.textContent = 'Article-to-Book Studio';
+    document.title = `${book.meta.title} — Book Studio`;
+
+    // Configure topbar for Book Mode
+    noiseChip.style.display = 'none';
+    convertToBookBtn.style.display = 'none';
+    bookStyleControls.style.display = 'flex';
+    editBookMetaBtn.style.display = 'inline-flex';
+    epubBtn.style.display = 'inline-flex';
+    docxBtn.classList.remove('primary');
+    xlsxOpt.style.display = 'none';
+    csvOpt.style.display = 'none';
+    sentimentCard.style.display = 'none';
+    contributorsCard.style.display = 'none';
+
+    // Default to Classic Serif + Sepia or Light nicely
+    document.documentElement.setAttribute('data-font', 'classic');
+    fontToggleBtn.textContent = 'Aa Serif';
+    if (document.documentElement.getAttribute('data-theme') === 'dark') {
+      paperSelect.value = 'dark';
+    }
+
+    renderBookSidebar();
+    renderBookCanvas();
+  }
+
+  function renderBookSidebar() {
+    if (!bookData) return;
+    const m = bookData.meta;
+
+    const navItems = [
+      { id: 'complete', label: '📖 Complete Book', count: `${m.chapterCount} ch` },
+      { id: 'preface', label: '🔖 Cover & Preface', count: 'Front' },
+      ...bookData.chapters.map((ch) => ({
+        id: `ch-${ch.index}`,
+        label: `Ch. ${ch.index}: ${truncate(ch.title, 22)}`,
+        count: `${ch.readingTimeMin}m`
+      })),
+      ...(bookData.figures.length > 0 ? [{ id: 'figures', label: '🖼️ List of Figures', count: bookData.figures.length }] : []),
+      ...(bookData.references.length > 0 ? [{ id: 'references', label: '📚 References', count: bookData.references.length }] : [])
+    ];
+
+    navList.innerHTML = navItems.map((n) => `
+      <button class="nav-item ${activeBookNav === n.id ? 'active' : ''}" data-bnav="${n.id}">
+        <span>${esc(n.label)}</span>
+        <span class="nav-count">${esc(String(n.count))}</span>
+      </button>
+    `).join('');
+
+    navList.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeBookNav = btn.dataset.bnav;
+        renderBookSidebar();
+        renderBookCanvas();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    if (bookData.topics?.keywords?.length > 0) {
+      topicsCard.style.display = 'block';
+      topicsCloud.innerHTML = bookData.topics.keywords
+        .map((kw) => `<span class="topic-tag" data-kw="${esc(kw)}">#${esc(kw)}</span>`)
+        .join('');
+      topicsCloud.querySelectorAll('.topic-tag').forEach((el) => {
+        el.addEventListener('click', () => {
+          searchInput.value = el.dataset.kw;
+          searchQuery = el.dataset.kw.toLowerCase();
+          renderBookCanvas();
+        });
+      });
+    } else {
+      topicsCard.style.display = 'none';
+    }
+  }
+
+  function renderBookCanvas() {
+    if (!bookData) return;
+    const m = bookData.meta;
+    const parts = [];
+
+    // Cover & Preface
+    if (activeBookNav === 'complete' || activeBookNav === 'preface') {
+      parts.push(`
+        <section class="book-page-card">
+          <header class="book-cover-header">
+            <div class="book-kicker">${esc(m.publisher || 'Digital Book Edition')}</div>
+            <h1 class="book-cover-title">${esc(m.title)}</h1>
+            ${m.subtitle ? `<p class="book-cover-subtitle">${esc(m.subtitle)}</p>` : ''}
+            <div style="font-weight:700;font-size:15.5px;">By ${esc(m.author)}</div>
+            <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">
+              ${esc(m.edition)}${m.publishedAt ? ' · ' + esc(formatDate(m.publishedAt)) : ''} · ~${m.readingTimeMin} min read (${m.wordCount} words)
+            </div>
+            ${m.coverImageUrl ? `<img class="book-cover-img zoomable-img" src="${esc(m.coverImageUrl)}" alt="${esc(m.title)}" data-cap="${esc(m.title)}">` : ''}
+          </header>
+
+          <div class="stats-strip" style="margin-bottom:22px;">
+            <div class="stat-tile"><div class="stat-tile-val">${m.chapterCount}</div><div class="stat-tile-lbl">Chapters</div></div>
+            <div class="stat-tile"><div class="stat-tile-val">${m.wordCount}</div><div class="stat-tile-lbl">Words</div></div>
+            <div class="stat-tile"><div class="stat-tile-val">${m.figureCount}</div><div class="stat-tile-lbl">Figures</div></div>
+            <div class="stat-tile"><div class="stat-tile-val">${m.referenceCount}</div><div class="stat-tile-lbl">References</div></div>
+          </div>
+
+          <div class="summary-card ${bookData.summary?.aiEnhanced ? 'ai-styled' : ''}" style="margin-bottom:18px;">
+            <h2>${bookData.summary?.aiEnhanced ? '✨ Preface (AI-Edited)' : '🔖 Preface & Overview'}</h2>
+            <p>${esc(m.preface)}</p>
+            ${bookData.summary?.keyTakeaways?.length ? `<ul>${bookData.summary.keyTakeaways.map((k) => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
+          </div>
+
+          ${m.sourceUrls?.length ? `
+            <div style="font-size:12.5px;color:var(--muted);">
+              <strong>Sources Included:</strong>
+              <ul style="padding-left:20px;margin-top:6px;">
+                ${m.sourceUrls.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(s.title || s.url)}</a></li>`).join('')}
+              </ul>
+            </div>` : ''}
+        </section>
+      `);
+    }
+
+    // Chapters
+    const chaptersToShow = activeBookNav === 'complete'
+      ? bookData.chapters
+      : bookData.chapters.filter((ch) => activeBookNav === `ch-${ch.index}`);
+
+    for (const ch of chaptersToShow) {
+      const blocksHtml = ch.blocks
+        .filter((b) => blockMatchesSearch(b))
+        .map((b) => renderBookBlock(b))
+        .join('');
+
+      if (!blocksHtml && searchQuery) continue;
+
+      parts.push(`
+        <section class="book-page-card book-chapter" id="book-ch-${ch.index}">
+          <div class="book-kicker">Chapter ${ch.index}</div>
+          <h2 class="book-chapter-title">${esc(ch.title)}</h2>
+          <div class="book-chapter-meta">
+            ${ch.author ? `By ${esc(ch.author)} · ` : ''}${ch.wordCount} words · ~${ch.readingTimeMin} min read
+            ${ch.sourceUrl ? ` · <a href="${esc(ch.sourceUrl)}" target="_blank" rel="noopener" style="color:var(--accent)">Source ↗</a>` : ''}
+          </div>
+          ${ch.summary && bookData.chapters.length > 1 ? `<div class="summary-card" style="margin-bottom:20px;"><p style="margin:0;"><strong>Chapter Overview:</strong> ${esc(ch.summary)}</p></div>` : ''}
+          ${blocksHtml}
+        </section>
+      `);
+    }
+
+    // Figures Appendix
+    if ((activeBookNav === 'complete' || activeBookNav === 'figures') && bookData.figures.length > 0) {
+      const figs = bookData.figures.filter((f) =>
+        !searchQuery || `${f.caption} ${f.alt} ${f.number}`.toLowerCase().includes(searchQuery)
+      );
+      if (figs.length > 0) {
+        parts.push(`
+          <section class="book-page-card">
+            <div class="book-kicker">Appendix A</div>
+            <h2 class="book-chapter-title">List of Figures (${figs.length})</h2>
+            <div class="gallery-grid" style="margin-top:18px;">
+              ${figs.map((f) => `
+                <figure class="gallery-card">
+                  <img src="${esc(f.url)}" alt="Figure ${esc(f.number)}" class="zoomable-img" data-cap="Figure ${esc(f.number)}: ${esc(f.caption || f.alt)}">
+                  <figcaption class="gallery-card-body"><strong>Fig. ${esc(f.number)}</strong> (Ch. ${f.chapterIndex}) · ${esc(f.caption || f.alt)}</figcaption>
+                </figure>`).join('')}
+            </div>
+          </section>
+        `);
+      }
+    }
+
+    // References & Bibliography Appendix
+    if ((activeBookNav === 'complete' || activeBookNav === 'references') && bookData.references.length > 0) {
+      const refs = bookData.references.filter((r) =>
+        !searchQuery || `${r.title} ${r.domain} ${r.url}`.toLowerCase().includes(searchQuery)
+      );
+      if (refs.length > 0) {
+        parts.push(`
+          <section class="book-page-card" id="book-references">
+            <div class="book-kicker">Appendix B</div>
+            <h2 class="book-chapter-title">References &amp; Bibliography (${refs.length})</h2>
+            <ol class="ref-list" style="margin-top:16px;">
+              ${refs.map((r) => `
+                <li id="ref-item-${r.number}">
+                  <strong>${esc(r.title)}</strong> <span style="color:var(--muted);">(${esc(r.domain)})</span>
+                  <span style="color:var(--muted);font-size:12px;"> · Cited in Ch. ${r.citedInChapters.join(', ')}</span>
+                  ${r.url ? `<div><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></div>` : ''}
+                </li>`).join('')}
+            </ol>
+          </section>
+        `);
+      }
+    }
+
+    mainCanvas.innerHTML = parts.join('') || `<div class="empty-state">No matching book content found for "${esc(searchQuery)}".</div>`;
+    wireCanvasInteractions();
+  }
+
+  function renderBookBlock(b) {
+    const citHtml = b.citations?.length
+      ? ' ' + b.citations.map((n) => `<a href="#ref-item-${n}" class="cite-sup" data-ref-num="${n}">[${n}]</a>`).join('')
+      : '';
+
+    switch (b.type) {
+      case 'heading': {
+        const lvl = Math.min(4, Math.max(2, b.level || 2));
+        return `<h${lvl} style="margin:22px 0 10px;line-height:1.3;">${esc(b.text)}</h${lvl}>`;
+      }
+      case 'paragraph':
+        return `<p class="book-paragraph">${esc(b.text)}${citHtml}</p>`;
+      case 'blockquote':
+        return `<blockquote class="book-quote">${esc(b.text)}${citHtml}</blockquote>`;
+      case 'code':
+        return `<pre class="book-code"><code>${esc(b.text)}</code></pre>`;
+      case 'list': {
+        const tag = b.ordered ? 'ol' : 'ul';
+        return `<${tag} class="book-list">${(b.items || []).map((i) => `<li>${esc(i)}</li>`).join('')}</${tag}>`;
+      }
+      case 'image': {
+        const cap = b.figureNumber ? `Figure ${b.figureNumber}${b.caption ? ': ' + b.caption : ''}` : (b.caption || '');
+        return `
+          <figure class="book-figure">
+            <img src="${esc(b.url)}" alt="${esc(b.alt || cap)}" class="zoomable-img" data-cap="${esc(cap)}">
+            ${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}
+          </figure>`;
+      }
+      case 'table':
+        if (!b.headers?.length || !b.rows?.length) return '';
+        return `
+          <table class="links-table" style="margin:16px 0;">
+            <thead><tr>${b.headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+            <tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>`;
+      case 'hr':
+        return `<hr style="border:none;border-top:1px solid var(--border);margin:24px auto;width:40%;">`;
+      default:
+        return '';
+    }
+  }
+
+  function blockMatchesSearch(b) {
+    if (!searchQuery) return true;
+    const hay = `${b.text || ''} ${b.caption || ''} ${b.alt || ''} ${(b.items || []).join(' ')}`.toLowerCase();
+    return hay.includes(searchQuery);
+  }
+
+  // ============================================
+  // MODE B: ORGANIZED X THREAD READER
+  // ============================================
+  function enterThreadStudio(session) {
+    studioMode = 'thread';
     organized = ThreadIntelligence.organize(session.tweets, {
       sourceUrl: session.url,
       targetTweetId: session.targetTweetId,
@@ -67,12 +365,21 @@ document.addEventListener('DOMContentLoaded', () => {
       if (session.aiEnhanced.smartTitle) organized.meta.title = session.aiEnhanced.smartTitle;
     }
 
+    brandSub.textContent = 'Intelligent Thread Reader & Export Studio';
     document.title = `${organized.meta.title} — TwReplyExport Pro`;
+    convertToBookBtn.style.display = 'inline-flex';
+    noiseChip.style.display = 'inline-flex';
+    bookStyleControls.style.display = 'none';
+    editBookMetaBtn.style.display = 'none';
+    epubBtn.style.display = 'none';
+    docxBtn.classList.add('primary');
+    xlsxOpt.style.display = '';
+    csvOpt.style.display = '';
+
     renderSidebar();
     renderCanvas();
-  });
+  }
 
-  // --- Render Sidebar Navigation & Analytics ---
   function renderSidebar() {
     if (!organized) return;
     const m = organized.meta;
@@ -114,7 +421,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
 
-    // Key Topics
     if (organized.topics.keywords.length > 0) {
       topicsCard.style.display = 'block';
       topicsCloud.innerHTML = organized.topics.keywords
@@ -129,7 +435,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Sentiment Breakdown
     const s = organized.summary.sentimentBreakdown;
     const totalSent = s.positive + s.questioning + s.critical + s.neutral;
     if (totalSent > 0) {
@@ -148,7 +453,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>`).join('');
     }
 
-    // Top Contributors
     if (organized.topics.topContributors.length > 0) {
       contributorsCard.style.display = 'block';
       contributorsList.innerHTML = organized.topics.topContributors.map((c) => `
@@ -159,14 +463,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // --- Render Main Canvas ---
   function renderCanvas() {
     if (!organized) return;
     const m = organized.meta;
     const ai = organized.summary.aiEnhanced;
     const htmlParts = [];
 
-    // Hero Header
     htmlParts.push(`
       <section class="hero-card">
         <h1 class="hero-title">${esc(m.title)}</h1>
@@ -193,7 +495,6 @@ document.addEventListener('DOMContentLoaded', () => {
       </section>
     `);
 
-    // Summary Card (on 'all' and 'thread')
     if (activeTab === 'all' || activeTab === 'thread') {
       const bullets = (ai && ai.keyTakeaways?.length ? ai.keyTakeaways : organized.summary.keyPoints);
       if (bullets.length > 0 || ai?.executiveSummary) {
@@ -207,7 +508,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Tab-specific Sections
     if (activeTab === 'article' && ai?.cleanedArticle) {
       htmlParts.push(`<h2 class="section-heading">✨ Edited Article View (AI)</h2>`);
       htmlParts.push(`<div class="article-prose">${esc(ai.cleanedArticle)}</div>`);
@@ -300,11 +600,11 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    if (activeTab === 'media' || (activeTab === 'all' && organized.mediaGallery.length > 0)) {
+    if (activeTab === 'media' && organized.mediaGallery.length > 0) {
       const gallery = organized.mediaGallery.filter((g) =>
         !searchQuery || (g.context + ' ' + g.alt + ' ' + g.authorHandle).toLowerCase().includes(searchQuery)
       );
-      if (gallery.length > 0 && activeTab === 'media') {
+      if (gallery.length > 0) {
         htmlParts.push(`<h2 class="section-heading">🖼️ Complete Media Gallery (${gallery.length})</h2>`);
         htmlParts.push(`
           <div class="gallery-grid">
@@ -334,15 +634,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     mainCanvas.innerHTML = htmlParts.join('');
-
-    // Wire lightbox click handlers
-    mainCanvas.querySelectorAll('.zoomable-img').forEach((img) => {
-      img.addEventListener('click', () => {
-        lightboxImg.src = img.src;
-        lightboxCaption.textContent = img.dataset.cap || img.alt || '';
-        lightbox.classList.add('open');
-      });
-    });
+    wireCanvasInteractions();
   }
 
   function renderTweetCard(t, badge = '', isThreadPart = false) {
@@ -410,7 +702,37 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
   }
 
-  // --- Search & Noise Filter ---
+  // --- Shared Interactions ---
+  function wireCanvasInteractions() {
+    mainCanvas.querySelectorAll('.zoomable-img').forEach((img) => {
+      img.addEventListener('click', () => {
+        lightboxImg.src = img.src;
+        lightboxCaption.textContent = img.dataset.cap || img.alt || '';
+        lightbox.classList.add('open');
+      });
+    });
+
+    mainCanvas.querySelectorAll('.cite-sup').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        const num = link.dataset.refNum;
+        if (studioMode === 'book' && activeBookNav !== 'complete') {
+          e.preventDefault();
+          activeBookNav = 'references';
+          renderBookSidebar();
+          renderBookCanvas();
+        }
+        setTimeout(() => {
+          const el = document.getElementById(`ref-item-${num}`);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.add('ref-highlight');
+            setTimeout(() => el.classList.remove('ref-highlight'), 2200);
+          }
+        }, 50);
+      });
+    });
+  }
+
   function matchesSearch(t) {
     if (!searchQuery) return true;
     const hay = `${t.displayName} ${t.handle} ${t.text} ${t.quotedTweet?.text || ''}`.toLowerCase();
@@ -423,7 +745,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   searchInput.addEventListener('input', () => {
     searchQuery = searchInput.value.trim().toLowerCase();
-    renderCanvas();
+    if (studioMode === 'book') renderBookCanvas();
+    else renderCanvas();
   });
 
   hideNoiseToggle.addEventListener('change', () => {
@@ -431,18 +754,81 @@ document.addEventListener('DOMContentLoaded', () => {
     renderCanvas();
   });
 
-  // --- Export Actions ---
+  // --- Convert X Thread -> Book ---
+  convertToBookBtn.addEventListener('click', () => {
+    if (!organized) return;
+    const book = BookEngine.fromOrganizedThread(organized);
+    chrome.storage.local.set({ activeBookSession: book });
+    activeBookNav = 'complete';
+    enterBookStudio(book);
+    showToast('Converted thread into Book Edition!', 3000);
+  });
+
+  // --- Book Typography & Paper Controls ---
+  fontToggleBtn.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-font');
+    const next = cur === 'classic' ? 'editorial' : 'classic';
+    document.documentElement.setAttribute('data-font', next);
+    fontToggleBtn.textContent = next === 'classic' ? 'Aa Serif' : 'Aa Sans';
+  });
+
+  paperSelect.addEventListener('change', () => {
+    document.documentElement.setAttribute('data-theme', paperSelect.value);
+  });
+
+  // --- Book Meta Editor Modal ---
+  editBookMetaBtn.addEventListener('click', () => {
+    if (!bookData) return;
+    bmTitle.value = bookData.meta.title || '';
+    bmSubtitle.value = bookData.meta.subtitle || '';
+    bmAuthor.value = bookData.meta.author || '';
+    bmPublisher.value = bookData.meta.publisher || '';
+    bmPreface.value = bookData.meta.preface || '';
+    bookMetaModal.style.display = 'flex';
+  });
+
+  bmCancel.addEventListener('click', () => { bookMetaModal.style.display = 'none'; });
+  bmSave.addEventListener('click', () => {
+    if (!bookData) return;
+    bookData.meta.title = bmTitle.value.trim() || bookData.meta.title;
+    bookData.meta.subtitle = bmSubtitle.value.trim();
+    bookData.meta.author = bmAuthor.value.trim() || bookData.meta.author;
+    bookData.meta.publisher = bmPublisher.value.trim() || bookData.meta.publisher;
+    bookData.meta.preface = bmPreface.value.trim();
+    bookData.summary.executiveSummary = bookData.meta.preface;
+    chrome.storage.local.set({ activeBookSession: bookData });
+    bookMetaModal.style.display = 'none';
+    document.title = `${bookData.meta.title} — Book Studio`;
+    renderBookSidebar();
+    renderBookCanvas();
+    showToast('Updated book details!', 2500);
+  });
+
+  // --- Export Actions (Routes cleanly to Book or Thread Exporter) ---
   async function handleExport(fmt) {
-    if (!organized || !fmt) return;
+    if (!fmt) return;
+    if (studioMode === 'book' && bookData) {
+      showToast(`Building ${fmt.toUpperCase()} book...`);
+      try {
+        const filename = await ExportUtils.exportBook(bookData, fmt, {
+          embedImages: fmt !== 'md',
+          onProgress: (done, total) => showToast(`Fetching & embedding book images (${done}/${total})...`)
+        });
+        showToast(`Saved ${filename}!`, 3500);
+      } catch (err) {
+        showToast(`Book export error: ${err.message}`, 4500);
+      }
+      return;
+    }
+
+    if (!organized) return;
     showToast(`Preparing ${fmt.toUpperCase()} export...`);
     try {
       const filename = await ExportUtils.exportOrganized(organized, fmt, {
         includeMetrics: true,
         includeNoise: !hideNoiseToggle.checked,
         embedImages: fmt !== 'md',
-        onProgress: (done, total) => {
-          showToast(`Fetching & embedding images (${done}/${total})...`);
-        }
+        onProgress: (done, total) => showToast(`Fetching & embedding images (${done}/${total})...`)
       });
       showToast(`Saved ${filename}!`, 3500);
     } catch (err) {
@@ -464,32 +850,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
   printBtn.addEventListener('click', () => window.print());
 
-  // --- Theme Toggle ---
   themeToggleBtn.addEventListener('click', () => {
     const html = document.documentElement;
-    html.setAttribute('data-theme', html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-theme', next);
+    if (paperSelect) paperSelect.value = next;
   });
 
-  // --- Lightbox ---
   lightboxClose.addEventListener('click', () => lightbox.classList.remove('open'));
-  lightbox.addEventListener('click', (e) => {
-    if (e.target === lightbox) lightbox.classList.remove('open');
-  });
+  lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.classList.remove('open'); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       lightbox.classList.remove('open');
       aiModal.style.display = 'none';
+      bookMetaModal.style.display = 'none';
     }
   });
 
   // --- Optional AI Enhance Modal ---
-  aiEnhanceBtn.addEventListener('click', () => {
-    aiModal.style.display = 'flex';
-  });
-
-  modalCancel.addEventListener('click', () => {
-    aiModal.style.display = 'none';
-  });
+  aiEnhanceBtn.addEventListener('click', () => { aiModal.style.display = 'flex'; });
+  modalCancel.addEventListener('click', () => { aiModal.style.display = 'none'; });
 
   modalRun.addEventListener('click', async () => {
     const key = modalApiKey.value.trim();
@@ -504,17 +884,24 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast('Running Gemini AI synthesis...');
 
     try {
-      const enhanced = await ThreadIntelligence.enhanceWithAI(organized, { apiKey: key, model });
-      // Persist into active session so refresh keeps it
-      chrome.storage.local.get(['activeReaderSession'], (res) => {
-        if (res.activeReaderSession) {
-          res.activeReaderSession.aiEnhanced = enhanced;
-          chrome.storage.local.set({ activeReaderSession: res.activeReaderSession });
-        }
-      });
-      renderSidebar();
-      renderCanvas();
-      showToast('✨ AI Executive Summary, Themes & Edited Article ready!', 4000);
+      if (studioMode === 'book' && bookData) {
+        await BookEngine.enhanceBookWithAI(bookData, { apiKey: key, model });
+        chrome.storage.local.set({ activeBookSession: bookData });
+        renderBookSidebar();
+        renderBookCanvas();
+        showToast('✨ AI Book Preface, Chapter Abstracts & Takeaways ready!', 4000);
+      } else if (organized) {
+        const enhanced = await ThreadIntelligence.enhanceWithAI(organized, { apiKey: key, model });
+        chrome.storage.local.get(['activeReaderSession'], (res) => {
+          if (res.activeReaderSession) {
+            res.activeReaderSession.aiEnhanced = enhanced;
+            chrome.storage.local.set({ activeReaderSession: res.activeReaderSession });
+          }
+        });
+        renderSidebar();
+        renderCanvas();
+        showToast('✨ AI Executive Summary, Themes & Edited Article ready!', 4000);
+      }
     } catch (err) {
       showToast(`AI Error: ${err.message}`, 5000);
     } finally {
@@ -534,15 +921,16 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function esc(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   function linkify(str) {
     return esc(str).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  }
+
+  function truncate(str, max) {
+    const s = String(str || '');
+    return s.length > max ? s.slice(0, max - 1) + '…' : s;
   }
 
   function formatDate(iso) {
@@ -550,8 +938,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const d = new Date(iso);
       if (Number.isNaN(d.getTime())) return iso;
-      return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) +
-        ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
     } catch {
       return iso;
     }

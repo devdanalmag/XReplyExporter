@@ -34,7 +34,7 @@
       this.files = [];
     }
 
-    addFile(name, data) {
+    addFile(name, data, options = {}) {
       const cleanName = name.replace(/^\/+/, '').replace(/\\/g, '/');
       let bytes;
       if (typeof data === 'string') {
@@ -50,7 +50,8 @@
         name: cleanName,
         nameBytes: encoder.encode(cleanName),
         data: bytes,
-        crc: crc32(bytes)
+        crc: crc32(bytes),
+        noUtf8Flag: Boolean(options.noUtf8Flag)
       });
     }
 
@@ -70,12 +71,13 @@
       let offset = 0;
 
       for (const f of this.files) {
+        const bitFlag = f.noUtf8Flag ? 0 : 0x0800;
         // Local File Header (30 bytes + name)
         const lh = new Uint8Array(30 + f.nameBytes.length);
         const lv = new DataView(lh.buffer);
         lv.setUint32(0, 0x04034b50, true); // Local file header signature
         lv.setUint16(4, 20, true);         // Version needed (2.0)
-        lv.setUint16(6, 0x0800, true);     // General purpose bit flag (UTF-8)
+        lv.setUint16(6, bitFlag, true);    // General purpose bit flag
         lv.setUint16(8, 0, true);          // Compression method: 0 (STORE)
         lv.setUint16(10, dosTime, true);
         lv.setUint16(12, dosDate, true);
@@ -94,7 +96,7 @@
         cv.setUint32(0, 0x02014b50, true); // Central directory signature
         cv.setUint16(4, 20, true);         // Version made by
         cv.setUint16(6, 20, true);         // Version needed
-        cv.setUint16(8, 0x0800, true);     // UTF-8 flag
+        cv.setUint16(8, bitFlag, true);    // Bit flag
         cv.setUint16(10, 0, true);         // Compression: STORE
         cv.setUint16(12, dosTime, true);
         cv.setUint16(14, dosDate, true);
@@ -425,6 +427,67 @@
           <w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="E2E8F0"/></w:pBdr>
         </w:pPr>
       </w:p>`);
+    }
+
+    addPageBreak() {
+      this.bodyBlocks.push(`
+      <w:p>
+        <w:r><w:br w:type="page"/></w:r>
+      </w:p>`);
+    }
+
+    addChapterKicker(kickerText) {
+      this.bodyBlocks.push(`
+      <w:p>
+        <w:pPr>
+          <w:keepNext/>
+          <w:spacing w:before="120" w:after="40"/>
+        </w:pPr>
+        <w:r>
+          <w:rPr><w:b/><w:sz w:val="18"/><w:szCs w:val="18"/><w:color w:val="1D4ED8"/></w:rPr>
+          <w:t xml:space="preserve">${xmlEscape(kickerText)}</w:t>
+        </w:r>
+      </w:p>`);
+    }
+
+    addCodeBlock(codeText) {
+      const lines = String(codeText || '').split('\n');
+      const runs = lines.map((line, i) => {
+        const br = i > 0 ? '<w:br/>' : '';
+        return `<w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="18"/><w:szCs w:val="18"/><w:color w:val="0F172A"/></w:rPr>${br}<w:t xml:space="preserve">${xmlEscape(line)}</w:t></w:r>`;
+      }).join('');
+
+      this.bodyBlocks.push(`
+      <w:tbl>
+        <w:tblPr>
+          <w:tblW w:w="9000" w:type="dxa"/>
+          <w:tblBorders>
+            <w:top w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>
+            <w:bottom w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>
+            <w:right w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>
+            <w:left w:val="single" w:sz="16" w:space="0" w:color="475569"/>
+          </w:tblBorders>
+          <w:tblCellMar>
+            <w:top w:w="90" w:type="dxa"/>
+            <w:bottom w:w="90" w:type="dxa"/>
+            <w:left w:w="150" w:type="dxa"/>
+            <w:right w:w="120" w:type="dxa"/>
+          </w:tblCellMar>
+        </w:tblPr>
+        <w:tr>
+          <w:tc>
+            <w:tcPr>
+              <w:tcW w:w="9000" w:type="dxa"/>
+              <w:shd w:val="clear" w:color="auto" w:fill="F8FAFC"/>
+            </w:tcPr>
+            <w:p>
+              <w:pPr><w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/></w:pPr>
+              ${runs}
+            </w:p>
+          </w:tc>
+        </w:tr>
+      </w:tbl>
+      <w:p><w:pPr><w:spacing w:before="0" w:after="80"/></w:pPr></w:p>`);
     }
 
     addCalloutBox(title, bodyText, borderColor = '1D9BF0', bgColor = 'F1F5F9') {

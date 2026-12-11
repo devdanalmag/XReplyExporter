@@ -2,55 +2,54 @@
   <img src="icons/icon128.png" alt="TwReplyExport Pro" width="80" />
 </p>
 
-<h1 align="center">TwReplyExport Pro v2.0</h1>
+<h1 align="center">TwReplyExport Pro v3.0</h1>
 <p align="center">
-  <strong>Save complete X/Twitter threads &amp; replies with embedded images, intelligent organization, and readable exports to DOCX, Markdown, HTML, Excel, JSON, or CSV — 100% locally.</strong>
+  <strong>Universal Article-to-Book Studio &amp; Intelligent X/Twitter Thread Saver — extract complete articles &amp; threads with embedded images, figures, and full references into EPUB, DOCX, Offline HTML Book, Markdown ZIP, Excel, or JSON.</strong>
 </p>
 
 ---
 
-## ✨ What's New in v2.0
+## ✨ Features
 
+### 📖 Article-to-Book Studio (Web Articles, X Articles & Multi-Chapter Books)
 | Feature | Description |
 |---|---|
-| **Complete Thread Capture** | Captures ancestor context, the full Author Thread chain (auto-expanding "Show more" long posts), and community replies — and stops cleanly before `"Discover more"` spam. |
-| **Full Media & Rich Content** | Preserves high-resolution images (`name=large`), image alt-text, video/GIF thumbnails, quoted tweets, link cards, polls, emojis, and line breaks. |
-| **Readable Offline Exports with Embedded Images** | **Word (`.docx`)** with natively embedded images, **Markdown + Local Images Bundle (`.zip`)** for Obsidian/Notion, **Standalone Markdown (`.md`)**, and **Self-Contained Offline HTML (`.html`)** with base64 images, search, lightbox & Print-to-PDF. |
-| **Intelligent Local Organization** | Automatically reconstructs the Author Thread, pairs **Author Q&A** exchanges, ranks **Top Community Insights**, extracts a deduplicated **Shared Links Index**, builds a **Media Gallery**, detects auto-chapters, and filters out low-value noise (`gm`, emojis, `@threadreaderapp` spam). |
-| **Full-Page Interactive Reader Studio** | Open any captured thread in a clean full-page Reader (`reader.html`) with live search, topic tags, community tone breakdown, lightbox gallery, and one-click export to any format. |
-| **Optional Gemini AI Synthesis** | Works 100% offline with zero API key; optionally add your own Gemini API key (stored locally) to generate an AI Executive Summary, Community Themes, and a cleanly edited article version. |
-| **Power-User Data Exports** | Multi-sheet **Excel (`.xlsx`)** (`Overview`, `Author Thread`, `Replies & QA`, `Shared Links`), structured **JSON**, and enhanced **CSV**. |
+| **Universal Article Extraction** | Extract clean articles from **any website** (Substack, Medium, Wikipedia, blogs, docs, news) as well as **X/Twitter Long-Form Articles**. |
+| **Complete Content & Media** | Preserves cover image, headings, paragraphs, blockquotes, code blocks, lists, tables, and high-res inline figures with captions. |
+| **Automatic Figures & References** | Numbers figures (`Figure 1.1`, `1.2`...), tags inline citations (`[1]`, `[2]`), and compiles a deduplicated **References & Bibliography** appendix. |
+| **Multi-Chapter Book Shelf** | Click **+ Add Chapter** across multiple articles to compile a unified multi-chapter book with custom Title, Subtitle, Author & Preface. |
+| **Book-Grade Export Formats** | **EPUB (`.epub`)** for Kindle/Apple Books/Calibre, **Book Word (`.docx`)** with cover page, page breaks & embedded images, **Offline Interactive HTML Book (`.html`)** with Sepia/Light/Dark paper & Print-to-PDF, and **Markdown Book Bundle (`.zip`)**. |
+
+### 🧵 Intelligent X Thread & Reply Saver
+| Feature | Description |
+|---|---|
+| **Complete Thread Capture** | Captures ancestor context, full Author Thread chain, and community replies — stopping cleanly before `"Discover more"` spam. |
+| **Smart Organization** | Reconstructs Author Threads, pairs **Author Q&A**, ranks **Top Insights**, builds a **Media Gallery** & **Shared Links Index**, and filters low-value noise. |
+| **1-Click Thread → Book** | Convert any captured X thread directly into a formatted Book in **Book Studio**. |
+| **Optional Gemini AI Editor** | 100% local offline by default; optionally add your Gemini API key to generate AI prefaces, chapter abstracts, and executive summaries. |
 
 ## 🚀 Installation (Chrome Developer Mode)
 
-1. Open **Chrome** and go to `chrome://extensions`
-2. Enable **Developer mode** (top right)
+1. Open **Chrome** → `chrome://extensions`
+2. Enable **Developer mode**
 3. Click **Load unpacked** and select this folder (`XReplyExporter`)
-4. Pin **TwReplyExport Pro** to your toolbar
-
-## 📖 How to Use
-
-1. Open any X/Twitter thread on `x.com` or `twitter.com`
-2. Click the **TwReplyExport Pro** icon — the URL auto-fills
-3. Choose your capture scope: **Complete Thread**, **Author Only**, or **Replies**
-4. Pick your export format: `DOCX` · `MD + Images` · `MD` · `HTML` · `XLSX` · `JSON`
-5. Click **Capture & Organize Thread**
-6. Click **Open Organized Reader** to explore with images & search, or hit **Download** immediately!
 
 ## 📁 Project Structure
 
 ```
 XReplyExporter/
-├── manifest.json          # MV3 manifest (includes pbs.twimg.com image fetch permissions)
-├── background.js          # Service worker: tab orchestration, state recovery, reader launcher
-├── content.js             # Complete thread, media, quote, card & poll DOM scraper
-├── intelligence.js        # Local intelligence engine + optional Gemini AI enhancer
-├── zip-docx.js            # Zero-dependency PKZIP & OOXML (.docx) builder with image embedding
-├── export.js              # DOCX, MD+Images ZIP, MD, Offline HTML, XLSX, JSON & CSV exporters
-├── popup.html / .css / .js    # Extension popup controller
-├── reader.html / .css / .js   # Full-page Interactive Thread Reader & Export Studio
-├── lib/xlsx.mini.min.js   # SheetJS for multi-sheet Excel export
-└── icons/                 # Extension icons
+├── manifest.json          # MV3 manifest (v3.0)
+├── background.js          # Service worker: tab orchestration, article extraction, image proxy
+├── content.js             # X/Twitter thread & reply DOM scraper
+├── article-extractor.js   # Universal web article & X long-form article extractor
+├── intelligence.js        # Local X thread intelligence + Gemini AI enhancer
+├── book-engine.js         # Article-to-Book compiler, figure/reference indexer & AI book editor
+├── zip-docx.js            # Zero-dependency PKZIP & OOXML (.docx) builder
+├── export.js              # Thread exporters (DOCX, MD+Images ZIP, HTML, XLSX, JSON, CSV)
+├── book-export.js         # Book exporters (EPUB, Book DOCX, Book HTML, MD Book ZIP)
+├── popup.html / .css / .js    # Dual-workspace extension popup + Book Shelf
+├── reader.html / .css / .js   # Full-page Interactive Reader & Book Studio
+└── lib/xlsx.mini.min.js   # SheetJS for Excel export
 ```
 
 ## 📄 License

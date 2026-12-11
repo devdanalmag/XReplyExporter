@@ -1,15 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "TwReplyExport Pro — Intelligent X Thread & Reply Saver",
-  "version": "2.0.0",
-  "description": "Save complete X/Twitter threads and replies with embedded images, smart organization, and AI-ready summaries to DOCX, Markdown, HTML, JSON, CSV, or Excel.",
+  "name": "TwReplyExport Pro — Thread & Article-to-Book Studio",
+  "version": "3.0.0",
+  "description": "Extract complete X threads, X articles, and any web article into a formatted Book (EPUB, DOCX, Markdown ZIP, Offline HTML Book) with embedded images and references.",
   "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage"],
   "host_permissions": [
-    "*://x.com/*",
-    "*://twitter.com/*",
-    "*://pbs.twimg.com/*",
-    "*://abs.twimg.com/*",
-    "https://generativelanguage.googleapis.com/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "action": {
     "default_popup": "popup.html",

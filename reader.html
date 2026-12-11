@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-font="editorial">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TwReplyExport Pro — Organized Thread Reader</title>
+  <title>TwReplyExport Pro — Reader &amp; Book Studio</title>
   <link rel="stylesheet" href="reader.css">
 </head>
 <body>
@@ -13,33 +13,48 @@
       <img src="icons/icon48.png" alt="" class="brand-icon">
       <div>
         <div class="brand-name">TwReplyExport <span class="pro-tag">PRO</span></div>
-        <div class="brand-sub">Intelligent Thread Reader &amp; Export Studio</div>
+        <div class="brand-sub" id="brandSub">Intelligent Reader &amp; Book Studio</div>
       </div>
     </div>
 
     <div class="topbar-center">
-      <input type="search" id="searchInput" class="search-input" placeholder="Search thread, replies, authors...">
-      <label class="toggle-chip" title="Filter out short emoji/spam replies">
+      <input type="search" id="searchInput" class="search-input" placeholder="Search content, chapters, references...">
+      <label class="toggle-chip" id="noiseChip" title="Filter out short emoji/spam replies">
         <input type="checkbox" id="hideNoiseToggle" checked>
         <span>Hide Noise <small id="noiseBadge"></small></span>
       </label>
+      <div id="bookStyleControls" class="book-style-controls" style="display:none;">
+        <button class="action-btn" id="fontToggleBtn" title="Switch Serif / Sans book font">Aa Serif</button>
+        <select id="paperSelect" class="more-select" title="Book paper theme">
+          <option value="dark">🌙 Dark</option>
+          <option value="sepia">📜 Sepia Paper</option>
+          <option value="light">☀️ Crisp Light</option>
+        </select>
+      </div>
     </div>
 
     <div class="topbar-actions">
-      <button id="aiEnhanceBtn" class="action-btn ai-btn" title="Generate AI Executive Summary & Edited Article">
+      <button id="convertToBookBtn" class="action-btn" style="display:none;" title="Convert this X thread into a formatted Book">
+        📚 Convert to Book
+      </button>
+      <button id="editBookMetaBtn" class="action-btn" style="display:none;" title="Edit Book Title, Author & Preface">
+        ✏️ Edit Book
+      </button>
+      <button id="aiEnhanceBtn" class="action-btn ai-btn" title="Generate AI Preface, Summaries & Insights">
         ✨ AI Enhance
       </button>
       <div class="export-group">
-        <button class="action-btn primary" data-export="docx" title="Microsoft Word with embedded images">📄 DOCX</button>
+        <button class="action-btn primary" id="epubBtn" data-export="epub" style="display:none;" title="Standard E-Book (.epub) with embedded images">📕 EPUB</button>
+        <button class="action-btn primary" id="docxBtn" data-export="docx" title="Microsoft Word (.docx) with embedded images">📄 DOCX</button>
         <button class="action-btn" data-export="md-zip" title="Markdown + local images folder (.zip)">📦 MD+Img</button>
         <button class="action-btn" data-export="md" title="Standalone Markdown (.md)">📝 MD</button>
-        <button class="action-btn" data-export="html" title="Offline self-contained HTML with base64 images">🌐 HTML</button>
-        <button class="action-btn" id="printBtn" title="Print or Save as PDF">🖨️ PDF</button>
+        <button class="action-btn" data-export="html" title="Offline self-contained HTML with embedded images">🌐 HTML</button>
+        <button class="action-btn" id="printBtn" title="Print or Save as Book PDF">🖨️ PDF</button>
         <select id="moreExportSelect" class="more-select" title="More data formats">
           <option value="">More…</option>
-          <option value="xlsx">Excel (.xlsx)</option>
+          <option value="xlsx" id="xlsxOpt">Excel (.xlsx)</option>
           <option value="json">JSON (.json)</option>
-          <option value="csv">CSV (.csv)</option>
+          <option value="csv" id="csvOpt">CSV (.csv)</option>
         </select>
       </div>
       <button id="themeToggleBtn" class="icon-btn" title="Toggle Dark/Light theme">🌗</button>
@@ -73,7 +88,7 @@
 
     <!-- Reading Canvas -->
     <main class="main-canvas" id="mainCanvas">
-      <div class="empty-state" id="loadingState">Loading organized thread...</div>
+      <div class="empty-state" id="loadingState">Loading...</div>
     </main>
   </div>
 
@@ -84,11 +99,33 @@
     <div class="lightbox-caption" id="lightboxCaption"></div>
   </div>
 
+  <!-- Book Customizer Modal -->
+  <div class="modal-backdrop" id="bookMetaModal" style="display:none;">
+    <div class="modal">
+      <h3>✏️ Customize Book Metadata</h3>
+      <p>Changes update your Book Studio view and all exported files (EPUB, DOCX, HTML, Markdown).</p>
+      <label class="modal-label">Book Title</label>
+      <input type="text" id="bmTitle" class="modal-input">
+      <label class="modal-label">Subtitle</label>
+      <input type="text" id="bmSubtitle" class="modal-input">
+      <label class="modal-label">Author(s)</label>
+      <input type="text" id="bmAuthor" class="modal-input">
+      <label class="modal-label">Edition / Publisher</label>
+      <input type="text" id="bmPublisher" class="modal-input">
+      <label class="modal-label">Preface / Editor's Note</label>
+      <textarea id="bmPreface" class="modal-input" rows="4" style="resize:vertical;"></textarea>
+      <div class="modal-actions">
+        <button id="bmCancel" class="action-btn">Cancel</button>
+        <button id="bmSave" class="action-btn primary">Apply Changes</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Optional AI Key Modal -->
   <div class="modal-backdrop" id="aiModal" style="display:none;">
     <div class="modal">
       <h3>✨ Gemini AI Enhancement</h3>
-      <p>Generate an AI executive summary, thematic reply synthesis, and a clean edited article flow. Your key is stored locally in Chrome only.</p>
+      <p>Generate an AI executive summary / book preface, chapter abstracts, and key takeaways. Your key is stored locally in Chrome only.</p>
       <label class="modal-label">Gemini API Key</label>
       <input type="password" id="modalApiKey" class="modal-input" placeholder="AIza...">
       <label class="modal-label">Model</label>
@@ -106,7 +143,9 @@
   <script src="lib/xlsx.mini.min.js"></script>
   <script src="zip-docx.js"></script>
   <script src="intelligence.js"></script>
+  <script src="book-engine.js"></script>
   <script src="export.js"></script>
+  <script src="book-export.js"></script>
   <script src="reader.js"></script>
 </body>
 </html>
