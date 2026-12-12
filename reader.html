@@ -24,11 +24,16 @@
         <span>Hide Noise <small id="noiseBadge"></small></span>
       </label>
       <div id="bookStyleControls" class="book-style-controls" style="display:none;">
-        <button class="action-btn" id="fontToggleBtn" title="Switch Serif / Sans book font">Aa Serif</button>
+        <select id="bookFontSelect" class="more-select" title="Book font family">
+          <option value="Times New Roman" selected>Times New Roman</option>
+          <option value="Georgia">Georgia</option>
+          <option value="Garamond">Garamond</option>
+          <option value="Segoe UI">Modern Sans</option>
+        </select>
         <select id="paperSelect" class="more-select" title="Book paper theme">
-          <option value="dark">🌙 Dark</option>
+          <option value="light">☀️ White Book</option>
           <option value="sepia">📜 Sepia Paper</option>
-          <option value="light">☀️ Crisp Light</option>
+          <option value="dark">🌙 Night Dark</option>
         </select>
       </div>
     </div>

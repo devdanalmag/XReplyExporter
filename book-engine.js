@@ -177,7 +177,7 @@
       const defaultSubtitle = options.subtitle || (
         articles.length > 1
           ? `A ${articles.length}-Chapter Curated Reader Edition`
-          : (first.subtitle || (first.siteName ? `Originally published on ${first.siteName}` : ''))
+          : (first.subtitle || '')
       );
 
       const defaultPreface = options.preface || buildDefaultPreface(articles, chapters, figures.length, references.length);
@@ -187,15 +187,20 @@
         meta: {
           title: defaultTitle,
           subtitle: defaultSubtitle,
-          author: options.author || (authors.length > 0 ? authors.join(', ') : 'Unknown Author'),
-          publisher: options.publisher || (publishers.length > 0 ? publishers.join(' · ') : 'TwReplyExport Pro Edition'),
-          edition: options.edition || 'First Digital Book Edition',
+          author: options.author || (authors.length > 0 ? authors.join(', ') : (first.authorHandle || 'Unknown Author')),
+          authorHandle: options.authorHandle || first.authorHandle || '',
+          authorAvatarUrl: options.authorAvatarUrl || first.authorAvatar || '',
+          authorUrl: options.authorUrl || first.authorUrl || '',
+          publisher: options.publisher || (publishers.length > 0 ? publishers.join(' · ') : 'Digital Book Edition'),
+          edition: options.edition || 'First Digital Edition',
           publishedAt: first.publishedAt || '',
           compiledAt: new Date().toISOString(),
           sourceUrl: first.url || '',
           sourceUrls: articles.map((a) => ({ title: a.title, url: a.url })).filter((s) => s.url),
-          coverImageUrl: options.coverImageUrl || first.coverImage?.url || figures[0]?.url || '',
-          theme: options.theme || 'classic', // 'classic' | 'editorial' | 'academic'
+          coverImageUrl: options.coverImageUrl || first.coverImage?.url || '',
+          fontFamily: options.fontFamily || 'Times New Roman',
+          bookStyle: options.bookStyle || 'literary', // 'literary' | 'technical'
+          theme: options.theme || 'classic',
           preface: defaultPreface,
           wordCount: totalWords,
           readingTimeMin,
@@ -267,9 +272,12 @@
 
         articles.push({
           title: m.title,
-          subtitle: `Thread by ${m.authorName} (${m.authorHandle})`,
-          authorName: `${m.authorName} (${m.authorHandle})`,
-          siteName: 'X (Twitter)',
+          subtitle: '',
+          authorName: m.authorName || m.authorHandle || 'Unknown Author',
+          authorHandle: m.authorHandle || '',
+          authorAvatar: m.authorAvatarUrl || '',
+          authorUrl: m.authorProfileUrl || '',
+          siteName: 'X',
           publishedAt: m.publishedAt,
           url: m.sourceUrl,
           coverImage: organized.mediaGallery?.[0] ? { url: organized.mediaGallery[0].url, caption: organized.mediaGallery[0].alt } : null,
@@ -336,9 +344,13 @@
       return this.compileFromArticles(articles, {
         splitSections: false,
         title: options.title || m.title,
-        author: options.author || `${m.authorName} (${m.authorHandle})`,
-        publisher: 'X (Twitter) Thread Book Edition',
-        theme: options.theme || 'editorial'
+        author: options.author || m.authorName || m.authorHandle || 'Unknown Author',
+        authorHandle: m.authorHandle || '',
+        authorAvatarUrl: m.authorAvatarUrl || '',
+        publisher: 'Digital Book Edition',
+        fontFamily: options.fontFamily || 'Times New Roman',
+        bookStyle: options.bookStyle || 'literary',
+        theme: options.theme || 'classic'
       });
     },
 
@@ -439,7 +451,6 @@ ${chapterDigest}`;
 
   function splitArticleIntoChapters(article) {
     const blocks = Array.isArray(article.blocks) ? article.blocks : [];
-    // Determine highest-level section heading inside body (h1 or h2)
     const hasH1 = blocks.some((b) => b.type === 'heading' && b.level === 1);
     const hasH2 = blocks.some((b) => b.type === 'heading' && b.level === 2);
     const splitLevel = hasH1 ? 1 : (hasH2 ? 2 : null);
@@ -459,7 +470,8 @@ ${chapterDigest}`;
 
     const sections = [];
     let current = {
-      title: 'Introduction',
+      title: 'Prologue',
+      isLeadingPrelude: true,
       subtitle: '',
       author: article.authorName,
       sourceUrl: article.url,
@@ -475,6 +487,7 @@ ${chapterDigest}`;
         }
         current = {
           title: blk.text,
+          isLeadingPrelude: false,
           subtitle: '',
           author: article.authorName,
           sourceUrl: article.url,
@@ -490,8 +503,26 @@ ${chapterDigest}`;
       sections.push(current);
     }
 
-    // If splitting produced only 1 meaningful chapter or tiny fragments, keep as 1 cohesive chapter
-    if (sections.length < 2) {
+    // Eliminate empty or 0-word / image-only leading "Prologue/Introduction" chapters!
+    if (sections.length >= 2 && sections[0].isLeadingPrelude) {
+      const leadWords = countBlockWords(sections[0].blocks);
+      if (leadWords < 40) {
+        // Fold tiny leading blocks (epigraph / lead visual) into the start of Chapter 1
+        sections[1].blocks = [...sections[0].blocks, ...sections[1].blocks];
+        sections.shift();
+      } else {
+        sections[0].title = 'Introduction';
+      }
+    }
+
+    // Drop any stray 0-word empty sections that contain no prose and no images
+    const cleanedSections = sections.filter((sec) => {
+      const hasWords = countBlockWords(sec.blocks) > 0;
+      const hasVisual = sec.blocks.some((b) => b.type === 'image' || b.type === 'table' || b.type === 'code');
+      return hasWords || hasVisual;
+    });
+
+    if (cleanedSections.length < 2) {
       return [{
         title: article.title,
         subtitle: article.subtitle || '',
@@ -504,9 +535,8 @@ ${chapterDigest}`;
       }];
     }
 
-    // Attach explicit article references to the last chapter so they register in bibliography
-    sections[sections.length - 1].explicitReferences = article.references || [];
-    return sections;
+    cleanedSections[cleanedSections.length - 1].explicitReferences = article.references || [];
+    return cleanedSections;
   }
 
   function buildChapterSummary(blocks) {

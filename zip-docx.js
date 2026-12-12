@@ -218,10 +218,12 @@
   class DocxBuilder {
     constructor(meta = {}) {
       this.meta = meta;
+      this.bookMode = Boolean(meta.bookMode);
+      this.fontFamily = meta.fontFamily || (this.bookMode ? 'Times New Roman' : 'Calibri');
       this.bodyBlocks = [];
       this.mediaFiles = []; // { filename, rId, bytes, ext, contentType }
       this.links = [];      // { rId, url }
-      this.nextRelId = 10;  // rId1 reserved for styles.xml
+      this.nextRelId = 10;  // rId1=styles.xml, rId2=footer1.xml
       this.nextDocPrId = 1;
     }
 
@@ -231,7 +233,7 @@
       return rId;
     }
 
-    addImage(bytes, mimeType = 'image/jpeg', caption = '', fallbackWidth = 0, fallbackHeight = 0) {
+    addImage(bytes, mimeType = 'image/jpeg', caption = '', fallbackWidth = 0, fallbackHeight = 0, imgOpts = {}) {
       if (!bytes || bytes.length === 0) return;
 
       let ext = 'jpg';
@@ -246,33 +248,42 @@
       const pxW = dims.width || fallbackWidth || 800;
       const pxH = dims.height || fallbackHeight || 500;
 
-      // Max box: 6.1 inches wide x 4.6 inches tall (1 inch = 914400 EMU)
-      const MAX_W_EMU = 5577840;
-      const MAX_H_EMU = 4206240;
-      const EMU_PER_PX = 9525; // 96 DPI
+      const EMU_PER_IN = 914400;
+      const MAX_W_EMU = Math.round((imgOpts.maxWidthInches || (this.bookMode ? 5.6 : 6.1)) * EMU_PER_IN);
+      const MAX_H_EMU = Math.round((imgOpts.maxHeightInches || (this.bookMode ? 4.3 : 4.6)) * EMU_PER_IN);
+      const EMU_PER_PX = 9525;
 
       let cx = pxW * EMU_PER_PX;
       let cy = pxH * EMU_PER_PX;
 
-      if (cx > MAX_W_EMU) {
-        const scale = MAX_W_EMU / cx;
+      if (imgOpts.exactBoxInches) {
+        const target = Math.round(imgOpts.exactBoxInches * EMU_PER_IN);
+        const scale = Math.min(target / cx, target / cy);
         cx = Math.round(cx * scale);
         cy = Math.round(cy * scale);
-      }
-      if (cy > MAX_H_EMU) {
-        const scale = MAX_H_EMU / cy;
-        cx = Math.round(cx * scale);
-        cy = Math.round(cy * scale);
+      } else {
+        if (cx > MAX_W_EMU) {
+          const scale = MAX_W_EMU / cx;
+          cx = Math.round(cx * scale);
+          cy = Math.round(cy * scale);
+        }
+        if (cy > MAX_H_EMU) {
+          const scale = MAX_H_EMU / cy;
+          cx = Math.round(cx * scale);
+          cy = Math.round(cy * scale);
+        }
       }
 
       const docPrId = this.nextDocPrId++;
       const nameEsc = xmlEscape(filename);
       const descEsc = xmlEscape(caption || filename);
+      const spaceBefore = imgOpts.spaceBefore ?? (this.bookMode ? 160 : 80);
+      const spaceAfter = caption ? 40 : (imgOpts.spaceAfter ?? (this.bookMode ? 180 : 140));
 
       this.bodyBlocks.push(`
       <w:p>
         <w:pPr>
-          <w:spacing w:before="80" w:after="${caption ? '40' : '140'}"/>
+          <w:spacing w:before="${spaceBefore}" w:after="${spaceAfter}"/>
           <w:jc w:val="center"/>
         </w:pPr>
         <w:r>
@@ -309,7 +320,7 @@
       </w:p>`);
 
       if (caption) {
-        this.addParagraph(caption, { italic: true, color: '5B6B7C', size: 18, align: 'center', spaceBefore: 0, spaceAfter: 140 });
+        this.addParagraph(caption, { italic: true, color: this.bookMode ? '444444' : '5B6B7C', size: 19, align: 'center', spaceBefore: 0, spaceAfter: 160 });
       }
     }
 
@@ -354,22 +365,30 @@
     addParagraph(text, opts = {}) {
       if (text === null || text === undefined) return;
       const lines = String(text).split('\n');
-      const sz = opts.size || 21; // half-points (21 = 10.5pt)
-      const color = opts.color || '1E293B';
-      const spaceBefore = opts.spaceBefore ?? 40;
-      const spaceAfter = opts.spaceAfter ?? 100;
+      const sz = opts.size || (this.bookMode ? 24 : 21);
+      const color = opts.color || (this.bookMode ? '111111' : '1E293B');
+      const spaceBefore = opts.spaceBefore ?? (this.bookMode ? 0 : 40);
+      const spaceAfter = opts.spaceAfter ?? (this.bookMode ? 120 : 100);
+      const lineSpacing = opts.lineSpacing || (this.bookMode ? 336 : 276);
       const alignXml = opts.align ? `<w:jc w:val="${opts.align}"/>` : '';
-      const indentXml = opts.indentLeft ? `<w:ind w:left="${opts.indentLeft}"/>` : '';
+      const indentAttrs = [];
+      if (opts.indentLeft) indentAttrs.push(`w:left="${opts.indentLeft}"`);
+      if (opts.indentRight) indentAttrs.push(`w:right="${opts.indentRight}"`);
+      if (opts.firstLine) indentAttrs.push(`w:firstLine="${opts.firstLine}"`);
+      const indentXml = indentAttrs.length ? `<w:ind ${indentAttrs.join(' ')}/>` : '';
       const borderXml = opts.leftBorderColor
-        ? `<w:pBdr><w:left w:val="single" w:sz="18" w:space="10" w:color="${opts.leftBorderColor}"/></w:pBdr>`
+        ? `<w:pBdr><w:left w:val="single" w:sz="${opts.leftBorderSize || 12}" w:space="12" w:color="${opts.leftBorderColor}"/></w:pBdr>`
         : '';
       const shadingXml = opts.shading
         ? `<w:shd w:val="clear" w:color="auto" w:fill="${opts.shading}"/>`
         : '';
+      const keepNextXml = opts.keepNext ? '<w:keepNext/>' : '';
 
       const rPr = [
         opts.bold ? '<w:b/>' : '',
         opts.italic ? '<w:i/>' : '',
+        opts.smallCaps ? '<w:smallCaps/>' : '',
+        opts.charSpacing ? `<w:spacing w:val="${opts.charSpacing}"/>` : '',
         `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`,
         `<w:color w:val="${color}"/>`
       ].join('');
@@ -382,11 +401,103 @@
       this.bodyBlocks.push(`
       <w:p>
         <w:pPr>
-          <w:spacing w:before="${spaceBefore}" w:after="${spaceAfter}" w:line="276" w:lineRule="auto"/>
+          ${keepNextXml}
+          <w:spacing w:before="${spaceBefore}" w:after="${spaceAfter}" w:line="${lineSpacing}" w:lineRule="auto"/>
           ${alignXml}${indentXml}${borderXml}${shadingXml}
         </w:pPr>
         ${runs}
       </w:p>`);
+    }
+
+    addBookChapterHeader(label, title) {
+      this.bodyBlocks.push(`
+      <w:p>
+        <w:pPr>
+          <w:keepNext/>
+          <w:spacing w:before="1100" w:after="100"/>
+          <w:jc w:val="center"/>
+        </w:pPr>
+        <w:r>
+          <w:rPr><w:smallCaps/><w:spacing w:val="60"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:color w:val="444444"/></w:rPr>
+          <w:t xml:space="preserve">${xmlEscape(label)}</w:t>
+        </w:r>
+      </w:p>
+      <w:p>
+        <w:pPr>
+          <w:pStyle w:val="Heading1"/>
+          <w:keepNext/>
+          <w:spacing w:before="40" w:after="180"/>
+          <w:jc w:val="center"/>
+        </w:pPr>
+        <w:r>
+          <w:rPr><w:b/><w:sz w:val="38"/><w:szCs w:val="38"/><w:color w:val="000000"/></w:rPr>
+          <w:t xml:space="preserve">${xmlEscape(title)}</w:t>
+        </w:r>
+      </w:p>
+      <w:p>
+        <w:pPr>
+          <w:keepNext/>
+          <w:spacing w:before="0" w:after="320"/>
+          <w:jc w:val="center"/>
+        </w:pPr>
+        <w:r>
+          <w:rPr><w:sz w:val="20"/><w:color w:val="666666"/></w:rPr>
+          <w:t xml:space="preserve">——————</w:t>
+        </w:r>
+      </w:p>`);
+    }
+
+    addBookSectionHeading(text, level = 2) {
+      const style = level === 2 ? 'Heading2' : 'Heading3';
+      const sz = level === 2 ? '28' : '24';
+      const before = level === 2 ? '360' : '240';
+      this.bodyBlocks.push(`
+      <w:p>
+        <w:pPr>
+          <w:pStyle w:val="${style}"/>
+          <w:keepNext/>
+          <w:spacing w:before="${before}" w:after="120"/>
+        </w:pPr>
+        <w:r>
+          <w:rPr><w:b/>${level === 3 ? '<w:i/>' : ''}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:color w:val="000000"/></w:rPr>
+          <w:t xml:space="preserve">${xmlEscape(text)}</w:t>
+        </w:r>
+      </w:p>`);
+    }
+
+    addBookQuote(text) {
+      this.addParagraph(text, {
+        italic: true,
+        size: 22,
+        color: '222222',
+        indentLeft: 640,
+        indentRight: 480,
+        leftBorderColor: '777777',
+        leftBorderSize: 10,
+        spaceBefore: 160,
+        spaceAfter: 180,
+        lineSpacing: 320
+      });
+    }
+
+    addBookRule() {
+      this.addParagraph('──────────', {
+        align: 'center',
+        color: '666666',
+        size: 20,
+        spaceBefore: 120,
+        spaceAfter: 140
+      });
+    }
+
+    addSceneBreak() {
+      this.addParagraph('*     *     *', {
+        align: 'center',
+        color: '444444',
+        size: 22,
+        spaceBefore: 240,
+        spaceAfter: 240
+      });
     }
 
     addBullet(text, opts = {}) {
@@ -589,8 +700,12 @@
 
     build() {
       const zip = new MiniZip();
+      const fontAttr = xmlEscape(this.fontFamily || (this.bookMode ? 'Times New Roman' : 'Calibri'));
 
       // 1. [Content_Types].xml
+      const footerOverride = this.bookMode
+        ? `\n  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>`
+        : '';
       const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -600,7 +715,7 @@
   <Default Extension="jpeg" ContentType="image/jpeg"/>
   <Default Extension="gif" ContentType="image/gif"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${footerOverride}
   <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
 </Types>`;
       zip.addFile('[Content_Types].xml', contentTypes);
@@ -627,14 +742,25 @@
       zip.addFile('docProps/core.xml', coreXml);
 
       // 4. word/styles.xml
+      const defSz = this.bookMode ? '24' : '21';
+      const defColor = this.bookMode ? '111111' : '1E293B';
+      const titleSz = this.bookMode ? '52' : '44';
+      const titleColor = this.bookMode ? '000000' : '0F1419';
+      const h1Sz = this.bookMode ? '36' : '32';
+      const h1Color = this.bookMode ? '000000' : '1D4ED8';
+      const h2Sz = this.bookMode ? '28' : '26';
+      const h2Color = this.bookMode ? '111111' : '0F172A';
+      const h3Sz = this.bookMode ? '24' : '22';
+      const h3Color = this.bookMode ? '222222' : '334155';
+
       const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:docDefaults>
     <w:rPrDefault>
       <w:rPr>
-        <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>
-        <w:sz w:val="21"/><w:szCs w:val="21"/>
-        <w:color w:val="1E293B"/>
+        <w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/>
+        <w:sz w:val="${defSz}"/><w:szCs w:val="${defSz}"/>
+        <w:color w:val="${defColor}"/>
       </w:rPr>
     </w:rPrDefault>
   </w:docDefaults>
@@ -644,33 +770,69 @@
   <w:style w:type="paragraph" w:styleId="Title">
     <w:name w:val="Title"/>
     <w:basedOn w:val="Normal"/>
-    <w:rPr><w:b/><w:sz w:val="44"/><w:color w:val="0F1419"/></w:rPr>
+    <w:rPr><w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/><w:b/><w:sz w:val="${titleSz}"/><w:szCs w:val="${titleSz}"/><w:color w:val="${titleColor}"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading1">
     <w:name w:val="heading 1"/>
     <w:basedOn w:val="Normal"/>
     <w:pPr><w:outlineLvl w:val="0"/></w:pPr>
-    <w:rPr><w:b/><w:sz w:val="32"/><w:color w:val="1D4ED8"/></w:rPr>
+    <w:rPr><w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/><w:b/><w:sz w:val="${h1Sz}"/><w:szCs w:val="${h1Sz}"/><w:color w:val="${h1Color}"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading2">
     <w:name w:val="heading 2"/>
     <w:basedOn w:val="Normal"/>
     <w:pPr><w:outlineLvl w:val="1"/></w:pPr>
-    <w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="0F172A"/></w:rPr>
+    <w:rPr><w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/><w:b/><w:sz w:val="${h2Sz}"/><w:szCs w:val="${h2Sz}"/><w:color w:val="${h2Color}"/></w:rPr>
   </w:style>
   <w:style w:type="paragraph" w:styleId="Heading3">
     <w:name w:val="heading 3"/>
     <w:basedOn w:val="Normal"/>
     <w:pPr><w:outlineLvl w:val="2"/></w:pPr>
-    <w:rPr><w:b/><w:sz w:val="22"/><w:color w:val="334155"/></w:rPr>
+    <w:rPr><w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/><w:b/><w:sz w:val="${h3Sz}"/><w:szCs w:val="${h3Sz}"/><w:color w:val="${h3Color}"/></w:rPr>
   </w:style>
 </w:styles>`;
       zip.addFile('word/styles.xml', stylesXml);
+
+      // 4b. word/footer1.xml (Centered page numbers for printed-book mode)
+      if (this.bookMode) {
+        const footerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:p>
+    <w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr>
+    <w:r>
+      <w:rPr><w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:color w:val="555555"/></w:rPr>
+      <w:fldChar w:fldCharType="begin"/>
+    </w:r>
+    <w:r>
+      <w:rPr><w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:color w:val="555555"/></w:rPr>
+      <w:instrText xml:space="preserve"> PAGE </w:instrText>
+    </w:r>
+    <w:r>
+      <w:rPr><w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:color w:val="555555"/></w:rPr>
+      <w:fldChar w:fldCharType="separate"/>
+    </w:r>
+    <w:r>
+      <w:rPr><w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:color w:val="555555"/></w:rPr>
+      <w:t>1</w:t>
+    </w:r>
+    <w:r>
+      <w:rPr><w:rFonts w:ascii="${fontAttr}" w:hAnsi="${fontAttr}" w:cs="${fontAttr}"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:color w:val="555555"/></w:rPr>
+      <w:fldChar w:fldCharType="end"/>
+    </w:r>
+  </w:p>
+</w:ftr>`;
+        zip.addFile('word/footer1.xml', footerXml);
+      }
 
       // 5. word/_rels/document.xml.rels
       const relEntries = [
         `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
       ];
+      if (this.bookMode) {
+        relEntries.push(
+          `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>`
+        );
+      }
       for (const m of this.mediaFiles) {
         relEntries.push(
           `<Relationship Id="${m.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.filename}"/>`
@@ -693,6 +855,18 @@
       }
 
       // 7. word/document.xml
+      const sectPrXml = this.bookMode
+        ? `<w:sectPr>
+      <w:footerReference w:type="default" r:id="rId2"/>
+      <w:pgSz w:w="12240" w:h="15840"/>
+      <w:pgMar w:top="1584" w:right="1656" w:bottom="1584" w:left="1656" w:header="720" w:footer="720" w:gutter="0"/>
+      <w:titlePg/>
+    </w:sectPr>`
+        : `<w:sectPr>
+      <w:pgSz w:w="12240" w:h="15840"/>
+      <w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/>
+    </w:sectPr>`;
+
       const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
   xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -701,10 +875,7 @@
   xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
   <w:body>
     ${this.bodyBlocks.join('\n')}
-    <w:sectPr>
-      <w:pgSz w:w="12240" w:h="15840"/>
-      <w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="720" w:footer="720" w:gutter="0"/>
-    </w:sectPr>
+    ${sectPrXml}
   </w:body>
 </w:document>`;
       zip.addFile('word/document.xml', documentXml);

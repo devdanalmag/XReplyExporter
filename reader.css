@@ -47,8 +47,47 @@
   --purple-soft: rgba(109, 40, 217, 0.12);
 }
 
-[data-font="classic"] .book-page-card {
-  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+[data-font="times"] .book-page-card {
+  font-family: "Times New Roman", Times, Georgia, serif;
+}
+
+[data-font="georgia"] .book-page-card {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+[data-font="garamond"] .book-page-card {
+  font-family: Garamond, "EB Garamond", Georgia, serif;
+}
+
+[data-font="sans"] .book-page-card {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.founder-portrait {
+  width: 98px;
+  height: 98px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin: 14px auto 8px;
+  display: block;
+  border: 1px solid var(--border);
+}
+
+.book-rule {
+  text-align: center;
+  color: var(--muted);
+  margin: 10px 0 18px;
+}
+
+.book-paragraph {
+  font-size: 17.5px;
+  line-height: 1.78;
+  margin-bottom: 12px;
+  text-align: justify;
+}
+
+.book-paragraph.cont {
+  text-indent: 1.6em;
 }
 
 .book-style-controls {

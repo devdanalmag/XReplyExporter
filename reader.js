@@ -18,7 +18,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const hideNoiseToggle = document.getElementById('hideNoiseToggle');
   const noiseBadge = document.getElementById('noiseBadge');
   const bookStyleControls = document.getElementById('bookStyleControls');
-  const fontToggleBtn = document.getElementById('fontToggleBtn');
+  const bookFontSelect = document.getElementById('bookFontSelect');
   const paperSelect = document.getElementById('paperSelect');
   const convertToBookBtn = document.getElementById('convertToBookBtn');
   const editBookMetaBtn = document.getElementById('editBookMetaBtn');
@@ -120,15 +120,24 @@ document.addEventListener('DOMContentLoaded', () => {
     sentimentCard.style.display = 'none';
     contributorsCard.style.display = 'none';
 
-    // Default to Classic Serif + Sepia or Light nicely
-    document.documentElement.setAttribute('data-font', 'classic');
-    fontToggleBtn.textContent = 'Aa Serif';
-    if (document.documentElement.getAttribute('data-theme') === 'dark') {
-      paperSelect.value = 'dark';
-    }
+    // Default to Times New Roman + clean white printed-book feel
+    const selectedFont = book.meta.fontFamily || 'Times New Roman';
+    if (bookFontSelect) bookFontSelect.value = selectedFont;
+    applyBookFont(selectedFont);
+    document.documentElement.setAttribute('data-theme', 'light');
+    if (paperSelect) paperSelect.value = 'light';
 
     renderBookSidebar();
     renderBookCanvas();
+  }
+
+  function applyBookFont(fontFamily) {
+    const f = String(fontFamily || 'Times New Roman');
+    let key = 'times';
+    if (/georgia/i.test(f)) key = 'georgia';
+    else if (/garamond/i.test(f)) key = 'garamond';
+    else if (/sans|segoe/i.test(f)) key = 'sans';
+    document.documentElement.setAttribute('data-font', key);
   }
 
   function renderBookSidebar() {
@@ -185,40 +194,33 @@ document.addEventListener('DOMContentLoaded', () => {
     const m = bookData.meta;
     const parts = [];
 
-    // Cover & Preface
+    // Cover & Preface (Authentic Book Title Page with Founder Portrait)
     if (activeBookNav === 'complete' || activeBookNav === 'preface') {
       parts.push(`
         <section class="book-page-card">
           <header class="book-cover-header">
-            <div class="book-kicker">${esc(m.publisher || 'Digital Book Edition')}</div>
             <h1 class="book-cover-title">${esc(m.title)}</h1>
             ${m.subtitle ? `<p class="book-cover-subtitle">${esc(m.subtitle)}</p>` : ''}
-            <div style="font-weight:700;font-size:15.5px;">By ${esc(m.author)}</div>
-            <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">
-              ${esc(m.edition)}${m.publishedAt ? ' · ' + esc(formatDate(m.publishedAt)) : ''} · ~${m.readingTimeMin} min read (${m.wordCount} words)
+            <div class="book-rule">——————</div>
+            ${m.authorAvatarUrl ? `<img class="founder-portrait" src="${esc(m.authorAvatarUrl)}" alt="${esc(m.author)}">` : ''}
+            <div style="font-weight:700;font-size:17px;">${esc(m.author)}</div>
+            ${m.authorHandle && !String(m.author || '').includes(m.authorHandle) ? `<div style="font-size:13.5px;font-style:italic;color:var(--muted);">${esc(m.authorHandle)}</div>` : ''}
+            ${m.coverImageUrl && m.coverImageUrl !== m.authorAvatarUrl ? `<img class="book-cover-img zoomable-img" src="${esc(m.coverImageUrl)}" alt="${esc(m.title)}" data-cap="${esc(m.title)}">` : ''}
+            <div style="font-size:12px;letter-spacing:0.6px;text-transform:uppercase;color:var(--muted);margin-top:20px;">
+              ${esc(m.edition || 'First Digital Edition')}${m.publishedAt ? ' · ' + esc(formatDate(m.publishedAt)) : ''} · ${m.wordCount.toLocaleString()} words (~${m.readingTimeMin} min)
             </div>
-            ${m.coverImageUrl ? `<img class="book-cover-img zoomable-img" src="${esc(m.coverImageUrl)}" alt="${esc(m.title)}" data-cap="${esc(m.title)}">` : ''}
           </header>
 
-          <div class="stats-strip" style="margin-bottom:22px;">
-            <div class="stat-tile"><div class="stat-tile-val">${m.chapterCount}</div><div class="stat-tile-lbl">Chapters</div></div>
-            <div class="stat-tile"><div class="stat-tile-val">${m.wordCount}</div><div class="stat-tile-lbl">Words</div></div>
-            <div class="stat-tile"><div class="stat-tile-val">${m.figureCount}</div><div class="stat-tile-lbl">Figures</div></div>
-            <div class="stat-tile"><div class="stat-tile-val">${m.referenceCount}</div><div class="stat-tile-lbl">References</div></div>
-          </div>
-
-          <div class="summary-card ${bookData.summary?.aiEnhanced ? 'ai-styled' : ''}" style="margin-bottom:18px;">
-            <h2>${bookData.summary?.aiEnhanced ? '✨ Preface (AI-Edited)' : '🔖 Preface & Overview'}</h2>
+          ${bookData.summary?.aiEnhanced && m.preface ? `
+          <div class="summary-card ai-styled" style="margin-bottom:18px;">
+            <h2>Preface (AI-Edited)</h2>
             <p>${esc(m.preface)}</p>
             ${bookData.summary?.keyTakeaways?.length ? `<ul>${bookData.summary.keyTakeaways.map((k) => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
-          </div>
+          </div>` : ''}
 
           ${m.sourceUrls?.length ? `
-            <div style="font-size:12.5px;color:var(--muted);">
-              <strong>Sources Included:</strong>
-              <ul style="padding-left:20px;margin-top:6px;">
-                ${m.sourceUrls.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(s.title || s.url)}</a></li>`).join('')}
-              </ul>
+            <div style="font-size:12.5px;color:var(--muted);text-align:center;">
+              ${m.sourceUrls.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:underline;">Original Source ↗</a>`).join(' · ')}
             </div>` : ''}
         </section>
       `);
@@ -230,22 +232,24 @@ document.addEventListener('DOMContentLoaded', () => {
       : bookData.chapters.filter((ch) => activeBookNav === `ch-${ch.index}`);
 
     for (const ch of chaptersToShow) {
+      let isFirstPara = true;
       const blocksHtml = ch.blocks
         .filter((b) => blockMatchesSearch(b))
-        .map((b) => renderBookBlock(b))
+        .map((b) => {
+          const html = renderBookBlock(b, isFirstPara);
+          if (b.type === 'paragraph') isFirstPara = false;
+          else if (b.type === 'heading' || b.type === 'blockquote' || b.type === 'image' || b.type === 'hr') isFirstPara = true;
+          return html;
+        })
         .join('');
 
       if (!blocksHtml && searchQuery) continue;
 
       parts.push(`
         <section class="book-page-card book-chapter" id="book-ch-${ch.index}">
-          <div class="book-kicker">Chapter ${ch.index}</div>
-          <h2 class="book-chapter-title">${esc(ch.title)}</h2>
-          <div class="book-chapter-meta">
-            ${ch.author ? `By ${esc(ch.author)} · ` : ''}${ch.wordCount} words · ~${ch.readingTimeMin} min read
-            ${ch.sourceUrl ? ` · <a href="${esc(ch.sourceUrl)}" target="_blank" rel="noopener" style="color:var(--accent)">Source ↗</a>` : ''}
-          </div>
-          ${ch.summary && bookData.chapters.length > 1 ? `<div class="summary-card" style="margin-bottom:20px;"><p style="margin:0;"><strong>Chapter Overview:</strong> ${esc(ch.summary)}</p></div>` : ''}
+          ${bookData.chapters.length > 1 ? `<div class="book-kicker" style="text-align:center;">Chapter ${ch.index}</div>` : ''}
+          <h2 class="book-chapter-title" style="text-align:center;">${esc(ch.title)}</h2>
+          <div class="book-rule">——————</div>
           ${blocksHtml}
         </section>
       `);
@@ -300,7 +304,7 @@ document.addEventListener('DOMContentLoaded', () => {
     wireCanvasInteractions();
   }
 
-  function renderBookBlock(b) {
+  function renderBookBlock(b, isFirstPara = true) {
     const citHtml = b.citations?.length
       ? ' ' + b.citations.map((n) => `<a href="#ref-item-${n}" class="cite-sup" data-ref-num="${n}">[${n}]</a>`).join('')
       : '';
@@ -308,10 +312,10 @@ document.addEventListener('DOMContentLoaded', () => {
     switch (b.type) {
       case 'heading': {
         const lvl = Math.min(4, Math.max(2, b.level || 2));
-        return `<h${lvl} style="margin:22px 0 10px;line-height:1.3;">${esc(b.text)}</h${lvl}>`;
+        return `<h${lvl} style="margin:24px 0 10px;line-height:1.3;">${esc(b.text)}</h${lvl}>`;
       }
       case 'paragraph':
-        return `<p class="book-paragraph">${esc(b.text)}${citHtml}</p>`;
+        return `<p class="book-paragraph${isFirstPara ? '' : ' cont'}">${esc(b.text)}${citHtml}</p>`;
       case 'blockquote':
         return `<blockquote class="book-quote">${esc(b.text)}${citHtml}</blockquote>`;
       case 'code':
@@ -321,10 +325,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return `<${tag} class="book-list">${(b.items || []).map((i) => `<li>${esc(i)}</li>`).join('')}</${tag}>`;
       }
       case 'image': {
-        const cap = b.figureNumber ? `Figure ${b.figureNumber}${b.caption ? ': ' + b.caption : ''}` : (b.caption || '');
+        const rawCap = (b.caption || b.alt || '').trim();
+        const cap = /^(image|photo|article cover image|cover image|illustration in chapter \d+|@\w+)$/i.test(rawCap) ? '' : rawCap;
         return `
           <figure class="book-figure">
-            <img src="${esc(b.url)}" alt="${esc(b.alt || cap)}" class="zoomable-img" data-cap="${esc(cap)}">
+            <img src="${esc(b.url)}" alt="${esc(cap || 'Illustration')}" class="zoomable-img" data-cap="${esc(cap)}">
             ${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}
           </figure>`;
       }
@@ -336,7 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
           </table>`;
       case 'hr':
-        return `<hr style="border:none;border-top:1px solid var(--border);margin:24px auto;width:40%;">`;
+        return `<div style="text-align:center;color:var(--muted);margin:26px 0;">* &nbsp; * &nbsp; *</div>`;
       default:
         return '';
     }
@@ -765,12 +770,16 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // --- Book Typography & Paper Controls ---
-  fontToggleBtn.addEventListener('click', () => {
-    const cur = document.documentElement.getAttribute('data-font');
-    const next = cur === 'classic' ? 'editorial' : 'classic';
-    document.documentElement.setAttribute('data-font', next);
-    fontToggleBtn.textContent = next === 'classic' ? 'Aa Serif' : 'Aa Sans';
-  });
+  if (bookFontSelect) {
+    bookFontSelect.addEventListener('change', () => {
+      const f = bookFontSelect.value;
+      applyBookFont(f);
+      if (bookData) {
+        bookData.meta.fontFamily = f;
+        chrome.storage.local.set({ activeBookSession: bookData });
+      }
+    });
+  }
 
   paperSelect.addEventListener('change', () => {
     document.documentElement.setAttribute('data-theme', paperSelect.value);
