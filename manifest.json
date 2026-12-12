@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TwReplyExport Pro — Thread & Article-to-Book Studio",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Extract complete X threads, X articles, and any web article into a formatted Book (EPUB, DOCX, Markdown ZIP, Offline HTML Book) with embedded images and references.",
   "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage"],
   "host_permissions": [
